@@ -41,7 +41,8 @@ if ($Release) { # installer and portable version
     if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
     New-Item -ItemType Directory $stage | Out-Null
     Copy-Item "$dist\Pro2PC.exe", "$dist\pro2pc-cli.exe" $stage
-    Copy-Item "$PSScriptRoot\README.md", "$PSScriptRoot\third_party\ViGEmBus-LICENSE.txt", $driver $stage
+    Copy-Item "$PSScriptRoot\README.md", "$PSScriptRoot\LICENSE.md", $driver $stage
+    Copy-Item -Recurse "$PSScriptRoot\third_party" $stage
     # PowerShell 5.1's Compress-Archive writes paths with "\", which some extractors do not understand.
     & "$env:SystemRoot\System32\tar.exe" -a -c -f "$dist\$name.zip" -C $build $name
     if ($LASTEXITCODE) { throw 'Could not build the portable version.' }

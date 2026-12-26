@@ -42,12 +42,15 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
 Source: "..\dist\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\pro2pc-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\third_party\ViGEmBus-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSE.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\third_party\*"; DestDir: "{app}\third_party"; Flags: ignoreversion
 Source: "..\build\{#DriverSetup}"; DestDir: "{tmp}"; Flags: deleteafterinstall nocompression; Tasks: vigembus
 
 [InstallDelete]
 ; README name up to 1.0.0.
 Type: files; Name: "{app}\LEIAME.md"
+; Moved to third_party in 1.2.2.
+Type: files; Name: "{app}\ViGEmBus-LICENSE.txt"
 
 [Icons]
 Name: "{autoprograms}\Pro2PC"; Filename: "{app}\{#AppExe}"

@@ -38,10 +38,10 @@ Games launched from Steam may receive both the real and the virtual controller. 
 doubled, turn off Steam Input for the game or hide the real controller with HidHide, allowing
 `Pro2PC.exe` in it.
 
-### Gyro in Azahar
+### Gyro in emulators
 
-In the motion/touch settings, choose `CemuhookUDP`, server `127.0.0.1`, port `26760`, controller 0.
-In the controls, map the buttons from the Xbox 360 controller.
+In an emulator that supports DSU (also called Cemuhook or CemuhookUDP), set the motion source to
+server `127.0.0.1`, port `26760`, controller 0. Map the buttons from the Xbox 360 controller.
 
 ### "Remember this PC"
 
@@ -83,6 +83,14 @@ and DSU from outside the app, with no controller needed.
 [SDL](https://github.com/libsdl-org/SDL/blob/main/src/joystick/hidapi/SDL_hidapi_switch2.c) (zlib),
 [maxbruk/switch2pro-bridge](https://github.com/maxbruk/switch2pro-bridge) (MIT),
 [jony25/switch2-pro-controller-windows](https://github.com/jony25/switch2-pro-controller-windows) (MIT),
-[ViGEmClient](https://github.com/nefarius/ViGEmClient) (MIT). Both downloads include the unmodified
-ViGEmBus setup by Nefarius Software Solutions e.U. ([BSD-3-Clause](third_party/ViGEmBus-LICENSE.txt)).
-Independent project, not affiliated with Nintendo.
+[ViGEmClient](https://github.com/nefarius/ViGEmClient) (MIT). Independent project, not affiliated with
+Nintendo.
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md): you may use, change and share Pro2PC for any noncommercial
+purpose, keeping the license and the copyright notice. Commercial use is not allowed.
+
+Third-party parts keep their own licenses: the ViGEmBus driver interface comes from ViGEmClient
+([MIT](third_party/ViGEmClient-LICENSE.txt)), and both downloads include the unmodified ViGEmBus setup
+by Nefarius Software Solutions e.U. ([BSD-3-Clause](third_party/ViGEmBus-LICENSE.txt)).

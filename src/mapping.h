@@ -69,7 +69,7 @@ struct DsuMotion {
     Vec3 accel; // g
     float pitch = 0, yaw = 0, roll = 0; // degrees/s
 };
-// Sign convention checked against the DSU readers in Dolphin and Azahar: resting on a table,
+// Sign convention checked against the DSU reader in Dolphin: resting on a table,
 // accel.y = -1.
 DsuMotion ToDsuMotion(const Gamepad& pad);
 

@@ -189,7 +189,7 @@ static void TestMapping() {
     pad.left = {1.0f, -1.0f};
     CHECK(ToXbox(pad, options).lx == 32767 && ToXbox(pad, options).ly == -32767);
 
-    // Resting on a table: gravity on controller +Z, y = -1 in DSU (and in the emulated 3DS).
+    // Resting on a table: gravity on controller +Z, y = -1 in DSU.
     Gamepad flat;
     flat.accelG = {0, 0, 1};
     flat.gyroDps = {10, 20, 30};

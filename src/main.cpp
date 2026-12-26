@@ -13,6 +13,7 @@
 
 #include <commctrl.h>
 #include <shellapi.h>
+#include <shlobj.h>
 
 #include "engine.h"
 #include "link.h"
@@ -960,6 +961,30 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM w, LPARAM l) {
     return DefWindowProcW(window, message, w, l);
 }
 
+// Caminho sem extensão do .ini e do .log. Ficam ao lado do executável, para a versão portátil levar
+// tudo junto; em pasta protegida, como Arquivos de Programas, vão para o perfil do usuário.
+std::wstring DataPath() {
+    wchar_t module[MAX_PATH];
+    GetModuleFileNameW(nullptr, module, MAX_PATH);
+    std::wstring base = module;
+    base.resize(base.find_last_of(L'.'));
+    HANDLE probe = CreateFileW((base + L".tmp").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                               FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+    if (probe != INVALID_HANDLE_VALUE) {
+        CloseHandle(probe);
+        return base;
+    }
+    PWSTR profile = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &profile))) {
+        const std::wstring folder = std::wstring(profile) + L"\\Pro2PC";
+        if (CreateDirectoryW(folder.c_str(), nullptr) || GetLastError() == ERROR_ALREADY_EXISTS) {
+            base = folder + L"\\Pro2PC";
+        }
+    }
+    CoTaskMemFree(profile);
+    return base;
+}
+
 } // namespace
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show) {
@@ -973,10 +998,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show) 
         return 0;
     }
 
-    wchar_t path[MAX_PATH];
-    GetModuleFileNameW(nullptr, path, MAX_PATH);
-    std::wstring base = path;
-    base.resize(base.find_last_of(L'.'));
+    const std::wstring base = DataPath();
     g.instance = instance;
     g.iniPath = base + L".ini";
     g.logPath = base + L".log";

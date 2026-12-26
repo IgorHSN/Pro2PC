@@ -8,8 +8,9 @@ Os jogos veem um controle de Xbox 360 com vibração; emuladores recebem o giros
 
 1. Tenha o driver [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) instalado.
 2. Baixe em [Releases](https://github.com/IgorHSN/Pro2PC/releases) uma das versões:
-   - **Instalador** (`-instalador.exe`): cria atalho e desinstalador; não pede administrador.
-   - **Portátil** (`-portable.zip`): extraia em uma pasta e abra o `Pro2PC.exe`.
+   - **Instalador** (`-instalador.exe`): cria atalhos e desinstalador; pede administrador.
+   - **Portátil** (`-portable.zip`): extraia em uma pasta e abra o `Pro2PC.exe`; não
+     instala nada nem pede administrador.
 3. **Cabo:** conecte e pronto. **Bluetooth:** segure SYNC por 3 s, até as luzes correrem.
    Não pareie pelas Configurações do Windows: o controle recusa esse tipo de pareamento.
 
@@ -20,7 +21,7 @@ procurar (no Bluetooth, segure SYNC de novo). O mesmo comando está no menu da b
 conectado e, para quem navega por Tab, a opção em foco.
 
 Minimizar esconde o app na bandeja; fechar encerra e remove o Xbox virtual. As configurações ficam
-em `Pro2PC.ini`, ao lado do executável.
+em `Pro2PC.ini`, ao lado do executável ou, se a pasta for protegida, em `%LOCALAPPDATA%\Pro2PC`.
 
 ### Steam aberta
 

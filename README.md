@@ -5,12 +5,13 @@ Games see an Xbox 360 controller with rumble; emulators get the gyro through DSU
 
 ## Usage
 
-1. Have the [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) driver installed.
-2. Get one of the versions from [Releases](https://github.com/IgorHSN/Pro2PC/releases):
-   - **Installer** (`.exe`): creates shortcuts and an uninstaller; asks for administrator.
+1. Get one of the versions from [Releases](https://github.com/IgorHSN/Pro2PC/releases):
+   - **Installer** (`.exe`): creates shortcuts and an uninstaller; asks for administrator. If the
+     ViGEmBus driver is missing, it offers to open the driver's own setup.
    - **Portable** (`-portable.zip`): extract it to a folder and open `Pro2PC.exe`; installs nothing
-     and does not ask for administrator.
-3. **Cable:** just plug it in. **Bluetooth:** hold SYNC for 3 s, until the lights sweep.
+     and does not ask for administrator. Install
+     [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) yourself.
+2. **Cable:** just plug it in. **Bluetooth:** hold SYNC for 3 s, until the lights sweep.
    Do not pair it in Windows Settings: the controller rejects that kind of pairing.
 
 **Disconnect** releases the controller and removes the virtual Xbox pad without closing the app;
@@ -18,6 +19,9 @@ Games see an Xbox 360 controller with rumble; emulators get the gyro through DSU
 
 **Theme** switches between automatic (follows Windows), light and dark. The colored ring marks the
 connected controller and, for those navigating with Tab, the focused option.
+
+Removing Pro2PC does not remove ViGEmBus, since other programs may use it. If nothing else does,
+uninstall it in Windows Settings.
 
 Minimizing hides the app in the tray; closing it quits and removes the virtual Xbox pad. Settings are
 kept in `Pro2PC.ini`, next to the executable or, if that folder is protected, in
@@ -59,9 +63,10 @@ last run is in `Pro2PC.log`.
 
 ## Building
 
-`.\build.ps1` (Visual Studio or Build Tools with C++; nothing is downloaded). Runs the tests and
-fills `dist`. `.\build.ps1 -Release` also builds the portable version and the installer, using
-[Inno Setup 6](https://jrsoftware.org/isinfo.php).
+`.\build.ps1` (Visual Studio or Build Tools with C++). Runs the tests and fills `dist`.
+`.\build.ps1 -Release` also builds the portable version and the installer, using
+[Inno Setup 6](https://jrsoftware.org/isinfo.php). It downloads the official ViGEmBus setup once and
+checks its SHA-256.
 `py tests\independent_client.py build\Release\pro2pc-cli.exe` checks the virtual Xbox pad, the rumble
 and DSU from outside the app, with no controller needed.
 
@@ -78,5 +83,6 @@ and DSU from outside the app, with no controller needed.
 [SDL](https://github.com/libsdl-org/SDL/blob/main/src/joystick/hidapi/SDL_hidapi_switch2.c) (zlib),
 [maxbruk/switch2pro-bridge](https://github.com/maxbruk/switch2pro-bridge) (MIT),
 [jony25/switch2-pro-controller-windows](https://github.com/jony25/switch2-pro-controller-windows) (MIT),
-[ViGEmClient](https://github.com/nefarius/ViGEmClient) (MIT). Independent project, not affiliated with
-Nintendo.
+[ViGEmClient](https://github.com/nefarius/ViGEmClient) (MIT). The installer includes the unmodified
+ViGEmBus setup by Nefarius Software Solutions e.U. ([BSD-3-Clause](third_party/ViGEmBus-LICENSE.txt)).
+Independent project, not affiliated with Nintendo.

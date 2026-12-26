@@ -2,6 +2,8 @@
 #define AppExe "Pro2PC.exe"
 ; Identifies the app across updates: never change it.
 #define AppGuid "{7B0C4A52-3E1D-4F0B-9C58-2D6A81F4E7B3}"
+; Downloaded and verified by build.ps1.
+#define DriverSetup "ViGEmBus_1.22.0_x64_x86_arm64.exe"
 #define FullVersion GetVersionNumbersString("..\dist\" + AppExe)
 #define AppVersion Copy(FullVersion, 1, RPos(".", FullVersion) - 1)
 
@@ -33,12 +35,15 @@ SolidCompression=yes
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
+Name: "vigembus"; Description: "Install the ViGEmBus driver (its own setup will open)"; GroupDescription: "Games need this driver to see the controller, and it is not on this PC:"; Check: not HasViGEmBus
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
 
 [Files]
 Source: "..\dist\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\pro2pc-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\third_party\ViGEmBus-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\build\{#DriverSetup}"; DestDir: "{tmp}"; Flags: deleteafterinstall nocompression; Tasks: vigembus
 
 [InstallDelete]
 ; README name up to 1.0.0.
@@ -49,6 +54,9 @@ Name: "{autoprograms}\Pro2PC"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\Pro2PC"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Run]
+; Never silent: the user must see that a driver is being installed. It stays when Pro2PC is removed,
+; because other programs may use it.
+Filename: "{tmp}\{#DriverSetup}"; StatusMsg: "Waiting for the ViGEmBus driver setup..."; Tasks: vigembus; Flags: skipifsilent
 Filename: "https://github.com/nefarius/ViGEmBus/releases"; Description: "Open the ViGEmBus driver page (required for games)"; Flags: shellexec postinstall nowait skipifsilent; Check: not HasViGEmBus
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,Pro2PC}"; Flags: postinstall nowait skipifsilent; Check: HasViGEmBus
 
@@ -90,6 +98,19 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssInstall then
     RemoveUserInstall;
+end;
+
+// Setup remembers earlier choices. The driver starts checked every time it is missing, even if it was
+// declined before.
+var
+  DriverPreselected: Boolean;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpSelectTasks) and not DriverPreselected then begin
+    DriverPreselected := True;
+    WizardSelectTasks('vigembus');
+  end;
 end;
 
 function HasViGEmBus: Boolean;

@@ -21,6 +21,18 @@ if ($Release) { # installer and portable version
     $iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" |
         Where-Object { Test-Path $_ } | Select-Object -First 1
     if (-not $iscc) { throw 'Install Inno Setup 6: winget install JRSoftware.InnoSetup' }
+    # Official driver installer, embedded in ours. Only this exact file is accepted.
+    $driver = Join-Path $build 'ViGEmBus_1.22.0_x64_x86_arm64.exe'
+    if (-not (Test-Path $driver)) {
+        Write-Host 'Downloading ViGEmBus 1.22.0...'
+        [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
+        $ProgressPreference = 'SilentlyContinue'
+        Invoke-WebRequest -UseBasicParsing -OutFile $driver `
+            'https://github.com/nefarius/ViGEmBus/releases/download/v1.22.0/ViGEmBus_1.22.0_x64_x86_arm64.exe'
+    }
+    if ((Get-FileHash $driver).Hash -ne '89220A7865076B342892F98865F3499FB7C4CFD673159E89D352C360FD014C6A') {
+        throw "Unexpected ViGEmBus file: $driver"
+    }
     & $iscc /Qp "$PSScriptRoot\installer\Pro2PC.iss"
     if ($LASTEXITCODE) { throw 'Could not build the installer.' }
     $version = (Get-Item "$dist\Pro2PC.exe").VersionInfo.FileVersion

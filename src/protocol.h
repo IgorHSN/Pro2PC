@@ -51,9 +51,11 @@ struct InputReport {
     uint32_t counter = 0;
     uint32_t buttons = 0;
     uint16_t lx = 2048, ly = 2048, rx = 2048, ry = 2048;
-    uint16_t batteryMv = 0;
-    int batteryLevel = -1; // 0..9; only report 0x09 carries it
-    bool charging = false;
+    // Battery gauge in the controller's own scale. It is NOT the cell voltage and moves with load
+    // and with every replug, so it cannot be turned into a percentage.
+    uint16_t batteryGauge = 0;
+    int batteryLevel = -1; // 0..9, computed by the controller; only report 0x09 carries it
+    bool charging = false; // same
     bool hasMotion = false;
     // Controller axes: +X player's right, +Y towards the USB-C port, +Z out of the front.
     Vec3 accelG;
@@ -65,6 +67,10 @@ std::optional<InputReport> ParseInput05(std::span<const uint8_t> payload);
 // Report 0x09, also without the ID. This is the format Steam uses; its motion data is packed in a
 // format we do not decode, so hasMotion stays false.
 std::optional<InputReport> ParseInput09(std::span<const uint8_t> payload);
+
+// The controller only tells the battery in ten steps: level 0 is up to 10%, level 9 is up to 100%.
+// Returns -1 for an unknown level.
+int BatteryPercent(int level);
 
 struct AxisCalibration {
     uint16_t neutral = 2048, max = 1600, min = 1600; // max/min are distances from the center
@@ -121,6 +127,8 @@ struct Command {
 };
 // Sequence that turns on buttons, sticks, sensors and rumble.
 std::vector<Command> InitSequence(Bus bus);
+// USB only: chooses the format of the input reports, 0x05 or 0x09.
+Command SelectReport(uint8_t id);
 
 // Rumble: 33 bytes = ID (0x02 on USB, 0x00 on Bluetooth) + left block + right block.
 std::array<uint8_t, 33> BuildRumble(Bus bus, uint8_t sequence, uint8_t largeMotor,

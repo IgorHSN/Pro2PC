@@ -17,6 +17,9 @@ Games see an Xbox 360 controller with rumble; emulators get the gyro through DSU
 **Disconnect** releases the controller and removes the virtual Xbox pad without closing the app;
 **Connect** searches again (over Bluetooth, hold SYNC once more). The tray menu has the same command.
 
+The **battery** shows up between the shoulder buttons, with a bolt while charging. The controller only
+tells it in steps of 10%, and the app asks every 30 s.
+
 **Theme** switches between automatic (follows Windows), light and dark. The colored ring marks the
 connected controller and, for those navigating with Tab, the focused option.
 
@@ -83,6 +86,7 @@ and DSU from outside the app, with no controller needed.
 [SDL](https://github.com/libsdl-org/SDL/blob/main/src/joystick/hidapi/SDL_hidapi_switch2.c) (zlib),
 [maxbruk/switch2pro-bridge](https://github.com/maxbruk/switch2pro-bridge) (MIT),
 [jony25/switch2-pro-controller-windows](https://github.com/jony25/switch2-pro-controller-windows) (MIT),
+[PRX-24hz/switch2pro-telemetry](https://github.com/PRX-24hz/switch2pro-telemetry) (battery gauge),
 [ViGEmClient](https://github.com/nefarius/ViGEmClient) (MIT). Independent project, not affiliated with
 Nintendo.
 

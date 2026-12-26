@@ -606,6 +606,30 @@ struct Painter {
         Circle(cx + v.x * kReach, cy - v.y * kReach, kDot, On(button) ? p.accent : p.ink);
     }
 
+    // Between the shoulder buttons, 176..264. Hidden until the controller tells the level.
+    void Battery() const {
+        if (!s.connected || s.batteryPercent < 0) {
+            return;
+        }
+        constexpr float kWidth = 24, kHeight = 12, kTop = 16;
+        const float left = s.charging ? 198.0f : 192.0f;
+        if (s.charging) {
+            const Gdiplus::PointF bolt[] = {{left - 6, kTop - 1}, {left - 14, kTop + 7},
+                                            {left - 10, kTop + 7}, {left - 12, kTop + 13},
+                                            {left - 4, kTop + 5}, {left - 8, kTop + 5}};
+            Gdiplus::SolidBrush brush(ToColor(p.accent));
+            graphics.FillPolygon(&brush, bolt, static_cast<INT>(std::size(bolt)));
+        }
+        const bool low = s.batteryPercent <= 20 && !s.charging;
+        FillRound(graphics, {left, kTop, kWidth, kHeight}, 3.5f, p.ink);
+        FillRound(graphics, {left + kWidth + 0.8f, kTop + 3.5f, 2, 5}, 1, p.ink);
+        FillRound(graphics, {left + 1.5f, kTop + 1.5f, kWidth - 3, kHeight - 3}, 2.2f, p.card);
+        FillRound(graphics, {left + 3, kTop + 3, (kWidth - 6) * s.batteryPercent / 100, kHeight - 6},
+                  1.2f, low ? p.searching : p.accent);
+        Text((std::to_wstring(s.batteryPercent) + L"%").c_str(), {left + 31, 12, 40, 20}, p.ink,
+             Gdiplus::StringAlignmentNear);
+    }
+
     void MotionBar(const wchar_t* label, float dps, float y) const {
         constexpr float kLeft = 118, kWidth = 238, kFull = 360;
         Text(label, {24, y, 90, 14}, p.muted, Gdiplus::StringAlignmentNear);
@@ -629,6 +653,7 @@ struct Painter {
         Pill(L"L", BtnL, 116, 12, 60, 20);
         Pill(L"R", BtnR, 264, 12, 60, 20);
         Pill(L"ZR", BtnZR, 330, 12, 70, 20);
+        Battery();
         FillRound(graphics, {24, 40, 392, 186}, 46, p.body);
         Stick(s.pad.left, BtnLStick, 92, 98);
         Stick(s.pad.right, BtnRStick, 270, 170);
@@ -720,9 +745,6 @@ void Refresh() {
     } else if (s.connected) {
         detail = std::to_wstring(std::lround(s.reportsPerSecond)) + L" reports/s  ·  sticks: " +
                  (s.factoryCalibration ? L"factory calibration" : L"default calibration");
-        if (s.pad.batteryLevel >= 0) {
-            detail += L"  ·  battery " + std::to_wstring(s.pad.batteryLevel) + L"/9";
-        }
     }
     SetTextIfChanged(g.detail, detail);
     SetTextIfChanged(g.xboxStatus, !g.settings.xboxEnabled ? L"Off"

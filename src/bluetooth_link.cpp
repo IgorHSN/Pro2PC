@@ -34,6 +34,7 @@ using Clock = std::chrono::steady_clock;
 
 constexpr winrt::guid kService{0xab7de9be, 0x89fe, 0x49ad, {0x82, 0x8f, 0x11, 0x8f, 0x09, 0xdf, 0x7f, 0xd0}};
 constexpr winrt::guid kInput05{0xab7de9be, 0x89fe, 0x49ad, {0x82, 0x8f, 0x11, 0x8f, 0x09, 0xdf, 0x7f, 0xd2}};
+constexpr winrt::guid kInput09{0x7492866c, 0xec3e, 0x4619, {0x82, 0x58, 0x32, 0x75, 0x5f, 0xfc, 0xc0, 0xf8}};
 constexpr winrt::guid kRumble{0xcc483f51, 0x9258, 0x427d, {0xa9, 0x39, 0x63, 0x0c, 0x31, 0xf7, 0x2b, 0x05}};
 constexpr winrt::guid kCommand{0x649d4ac9, 0x8eb7, 0x4e6c, {0xaf, 0x44, 0x1e, 0xa5, 0x4f, 0xe5, 0xf0, 0x05}};
 constexpr winrt::guid kReply{0xc765a961, 0xd9d8, 0x4d36, {0xa2, 0x0a, 0x53, 0x15, 0xb1, 0x11, 0x83, 0x6a}};
@@ -88,6 +89,7 @@ struct SessionState {
     std::mutex replyMutex;
     std::condition_variable replyReady;
     std::vector<uint8_t> reply;
+    std::optional<InputReport> battery;
 
     std::atomic<bool> disconnected = false;
 };
@@ -183,7 +185,12 @@ public:
     }
 
     void WaitUntilEnd() {
+        auto nextBattery = Clock::now();
         while (!stop_.stop_requested() && !state_->disconnected) {
+            if (Clock::now() >= nextBattery) {
+                ReadBattery();
+                nextBattery = Clock::now() + kBatteryInterval;
+            }
             std::this_thread::sleep_for(50ms);
             std::lock_guard lock(state_->reportMutex);
             if (Clock::now() - state_->lastReport > 5s) {
@@ -222,6 +229,8 @@ private:
             const winrt::guid id = c.Uuid();
             if (id == kInput05) {
                 input_ = c;
+            } else if (id == kInput09) {
+                battery_ = c;
             } else if (id == kRumble) {
                 rumble_ = c;
             } else if (id == kCommand) {
@@ -278,6 +287,47 @@ private:
             return IsReplyTo(state_->reply, request[0], request[3]);
         });
         return ok ? state_->reply : std::vector<uint8_t>{};
+    }
+
+    // Listens to report 0x09 just long enough to get the battery level. Never ends the session: the
+    // controller works fine without it.
+    void ReadBattery() {
+        if (!battery_) {
+            return;
+        }
+        std::optional<InputReport> report;
+        winrt::event_token token{};
+        try {
+            {
+                std::lock_guard lock(state_->replyMutex);
+                state_->battery.reset();
+            }
+            token = Subscribe(battery_, [state = state_](std::vector<uint8_t> bytes) {
+                std::lock_guard lock(state->replyMutex);
+                state->battery = ParseInput09(bytes);
+                state->replyReady.notify_all();
+            });
+            {
+                std::unique_lock lock(state_->replyMutex);
+                state_->replyReady.wait_for(lock, 1s, [&] { return state_->battery.has_value(); });
+                report = state_->battery;
+            }
+            battery_.ValueChanged(token);
+            Await(battery_.WriteClientCharacteristicConfigurationDescriptorAsync(
+                      GattClientCharacteristicConfigurationDescriptorValue::None),
+                  2s, stop_);
+        } catch (const winrt::hresult_error& e) {
+            if (!stop_.stop_requested() && !state_->disconnected) {
+                Log(L"Bluetooth: error while reading the battery: " + std::wstring(e.message()));
+            }
+        }
+        if (report) {
+            batteryFailures_ = 0;
+            events_.battery(*report);
+        } else if (++batteryFailures_ == 3) {
+            Log(L"Bluetooth: the controller does not tell the battery level; no longer asking.");
+            battery_ = nullptr;
+        }
     }
 
     void RegisterHost(uint64_t hostAddress) {
@@ -365,6 +415,8 @@ private:
     GattSession gatt_{nullptr};
     GattDeviceService service_{nullptr};
     GattCharacteristic input_{nullptr}, rumble_{nullptr}, command_{nullptr}, reply_{nullptr};
+    GattCharacteristic battery_{nullptr}; // optional
+    int batteryFailures_ = 0;
     BluetoothLEPreferredConnectionParametersRequest parameters_{nullptr};
     winrt::event_token statusToken_{}, inputToken_{}, replyToken_{};
     std::unique_ptr<BluetoothLink> link_;

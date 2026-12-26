@@ -73,11 +73,12 @@ int Run(const s2::Settings& settings, int seconds, bool pulse) {
             wchar_t line[400];
             swprintf_s(line,
                        L"%5.0f Hz  btn=%08X  L(%+.2f %+.2f) R(%+.2f %+.2f)  accel(%+.2f %+.2f %+.2f)"
-                       L"  gyro(%+7.1f %+7.1f %+7.1f)  rumble(%u %u)  dsu=%d  bat=%d/9 %umV  calib=%s  xbox=%s",
+                       L"  gyro(%+7.1f %+7.1f %+7.1f)  rumble(%u %u)  dsu=%d  bat=%d%%%s  calib=%s  xbox=%s",
                        s.reportsPerSecond, s.pad.buttons, s.pad.left.x, s.pad.left.y,
                        s.pad.right.x, s.pad.right.y, s.pad.accelG.x, s.pad.accelG.y,
                        s.pad.accelG.z, s.pad.gyroDps.x, s.pad.gyroDps.y, s.pad.gyroDps.z,
-                       s.largeMotor, s.smallMotor, s.dsuClients, s.pad.batteryLevel, s.pad.batteryMv,
+                       s.largeMotor, s.smallMotor, s.dsuClients, s.batteryPercent,
+                       s.charging ? L" charging" : L"",
                        s.factoryCalibration ? L"controller" : L"default",
                        s.xboxReady ? L"yes" : L"no");
             Print(line);

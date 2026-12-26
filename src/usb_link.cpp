@@ -337,6 +337,12 @@ SessionEnd RunUsbSession(std::stop_token stop, const SessionEvents& events) {
     bool failed = false;
     auto lastReport = std::chrono::steady_clock::now();
     auto nextTakeover = lastReport + 3s;
+    const auto select = [&](uint8_t id) {
+        const Command c = SelectReport(id);
+        return !pipe->Exchange(BuildCommand(Bus::Usb, c.command, c.subcommand, c.data)).empty();
+    };
+    auto nextBattery = lastReport;
+    std::chrono::steady_clock::time_point lastSelect{};
 
     while (!stop.stop_requested() && !failed) {
         OVERLAPPED io{};
@@ -365,6 +371,16 @@ SessionEnd RunUsbSession(std::stop_token stop, const SessionEvents& events) {
         } else if (buffer[0] == 0x09 && shared) {
             report = ParseInput09(payload);
         }
+        if (buffer[0] == 0x09 && !shared) {
+            if (const auto full = ParseInput09(payload); full && connected) {
+                events.battery(*full);
+            }
+            // One is enough. Reports already queued also land here, so do not insist right away.
+            if (const auto now = std::chrono::steady_clock::now(); now - lastSelect > 500ms) {
+                lastSelect = now;
+                select(0x05);
+            }
+        }
         if (!report) {
             // A 0x09 report still queued from before the format switch. If nothing else comes, the
             // switch did not work and restarting the session is the better option.
@@ -377,6 +393,11 @@ SessionEnd RunUsbSession(std::stop_token stop, const SessionEvents& events) {
             events.connected(link, calibration);
         }
         events.report(*report);
+        if (!shared && lastReport > nextBattery) {
+            nextBattery = lastReport + kBatteryInterval;
+            lastSelect = {}; // the first 0x09 report switches back to 0x05
+            select(0x09);
+        }
         if (shared && lastReport > nextTakeover) {
             nextTakeover = lastReport + 3s;
             if (OpenDevice(device.commandPath)) {

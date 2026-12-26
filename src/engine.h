@@ -39,6 +39,8 @@ struct Snapshot {
     int dsuClients = 0;
     float reportsPerSecond = 0;
     bool factoryCalibration = false;
+    int batteryPercent = -1; // in steps of 10; -1 while unknown
+    bool charging = false;
     Gamepad pad;
     uint8_t largeMotor = 0, smallMotor = 0;
 };

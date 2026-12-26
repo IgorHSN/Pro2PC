@@ -64,7 +64,7 @@ std::optional<InputReport> ParseInput05(std::span<const uint8_t> d) {
     Unpack12(d, 10, r.lx, r.ly);
     Unpack12(d, 13, r.rx, r.ry);
     if (d.size() >= 0x21) {
-        r.batteryMv = U16(d, 0x1F);
+        r.batteryGauge = U16(d, 0x1F);
     }
     // The timestamp only leaves zero once the sensors are on.
     if (d.size() >= 0x3C && U32(d, 0x2A) != 0) {
@@ -95,6 +95,10 @@ std::optional<InputReport> ParseInput09(std::span<const uint8_t> d) {
     Unpack12(d, 5, r.lx, r.ly);
     Unpack12(d, 8, r.rx, r.ry);
     return r;
+}
+
+int BatteryPercent(int level) {
+    return level < 0 || level > 9 ? -1 : (level + 1) * 10;
 }
 
 std::optional<StickCalibration> ParseStickCalibration(std::span<const uint8_t> d) {
@@ -224,6 +228,10 @@ std::optional<std::array<uint8_t, 0x40>> ParseFlashReply(std::span<const uint8_t
     return block;
 }
 
+Command SelectReport(uint8_t id) {
+    return {0x03, 0x0A, {id, 0x00, 0x00, 0x00}};
+}
+
 std::vector<Command> InitSequence(Bus bus) {
     // Features: buttons (01) + sticks (02) + sensors (04) + rumble (20).
     const std::vector<uint8_t> features{0x27, 0x00, 0x00, 0x00};
@@ -239,7 +247,7 @@ std::vector<Command> InitSequence(Bus bus) {
     if (bus == Bus::Usb) {
         // USB must select report 0x05 and turn streaming on. Over Bluetooth this is done
         // by subscribing to the matching characteristic.
-        sequence.push_back({0x03, 0x0A, {0x05, 0x00, 0x00, 0x00}});
+        sequence.push_back(SelectReport(0x05));
         sequence.push_back({0x03, 0x0D, {0x01, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}});
     }
     return sequence;

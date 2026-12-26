@@ -56,9 +56,6 @@ struct Gamepad {
     StickValue left, right;
     bool hasMotion = false;
     Vec3 accelG, gyroDps; // controller axes, bias already removed
-    uint16_t batteryMv = 0;
-    int batteryLevel = -1;
-    bool charging = false;
 };
 
 Gamepad ToGamepad(const InputReport& report, const Calibration& calibration, float deadzone,

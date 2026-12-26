@@ -95,9 +95,6 @@ Gamepad ToGamepad(const InputReport& report, const Calibration& calibration, flo
     pad.buttons = report.buttons;
     pad.left = NormalizeStick(report.lx, report.ly, calibration.left, deadzone);
     pad.right = NormalizeStick(report.rx, report.ry, calibration.right, deadzone);
-    pad.batteryMv = report.batteryMv;
-    pad.batteryLevel = report.batteryLevel;
-    pad.charging = report.charging;
     pad.hasMotion = report.hasMotion;
     if (report.hasMotion) {
         pad.accelG = report.accelG;

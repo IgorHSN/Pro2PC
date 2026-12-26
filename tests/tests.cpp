@@ -55,11 +55,11 @@ static void TestInput() {
     d[4] = 0x08;                            // A
     d[7] = 0x02;                            // GL
     d[10] = 0x34, d[11] = 0x12, d[12] = 0xAB; // x = 0x234, y = 0xAB1
-    d[0x1F] = 0xA5, d[0x20] = 0x0E;         // 3749 mV
+    d[0x1F] = 0xA5, d[0x20] = 0x0E;         // gauge = 3749
     auto r = ParseInput05(d);
     CHECK(r && r->buttons == (BtnA | BtnGL));
     CHECK(r->lx == 0x234 && r->ly == 0xAB1);
-    CHECK(r->batteryMv == 3749);
+    CHECK(r->batteryGauge == 3749);
     CHECK(!r->hasMotion); // sensors still off
     d[0x2A] = 1;
     d[0x34] = 0xFF, d[0x35] = 0x0F; // accel Z = 4095 -> 1 g
@@ -75,6 +75,8 @@ static void TestInput09() {
     auto r = ParseInput09(d);
     CHECK(r && r->buttons == 0 && !r->hasMotion);
     CHECK(r->batteryLevel == 7 && r->charging);
+    CHECK(BatteryPercent(0) == 10 && BatteryPercent(7) == 80 && BatteryPercent(9) == 100);
+    CHECK(BatteryPercent(-1) == -1 && BatteryPercent(10) == -1);
     CHECK(r->lx == 0x802 && r->ly == 0x852 && r->rx == 0x870 && r->ry == 0x850);
     Calibration c;
     CHECK(NormalizeStick(r->lx, r->ly, c.left, 0.05f).y > 0.0f); // would drift on its own

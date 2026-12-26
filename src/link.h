@@ -1,6 +1,7 @@
 // Contract shared by the connections (USB, Bluetooth, simulated) and the engine.
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <span>
@@ -25,8 +26,13 @@ struct SessionEvents {
     std::function<void(const std::wstring&)> status;
     std::function<void(Link&, const Calibration&)> connected;
     std::function<void(const InputReport&)> report;
+    // A 0x09 report fetched only for the battery; its buttons are not to be used.
+    std::function<void(const InputReport&)> battery;
     std::function<void()> disconnected; // always called before the Link is destroyed
 };
+
+// Report 0x05 does not carry the battery level, so 0x09 is requested once in a while.
+constexpr std::chrono::seconds kBatteryInterval{30};
 
 enum class SessionEnd { NotFound, Failed, Disconnected };
 

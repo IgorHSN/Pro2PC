@@ -48,6 +48,7 @@ SessionEnd RunSimulatedSession(std::stop_token stop, const SessionEvents& events
                                     BtnPlus, BtnLStick, BtnRStick, BtnUp, BtnDown, BtnLeft,
                                     BtnRight, BtnGL, BtnGR, BtnC, BtnCapture};
     const auto start = std::chrono::steady_clock::now();
+    int batteryStep = -1;
     for (uint32_t n = 0; !stop.stop_requested(); ++n) {
         const std::chrono::duration<float> elapsed = std::chrono::steady_clock::now() - start;
         const float t = elapsed.count() * 2.0f;
@@ -65,6 +66,14 @@ SessionEnd RunSimulatedSession(std::stop_token stop, const SessionEvents& events
         PutI16(report + 0x34, 32767.0f / 8.0f);
         PutI16(report + 0x3A, 90.0f * 32767.0f / 2000.0f);
         events.report(*ParseInput05(report));
+        // 100% down to 10%, one step per second, then the same while charging.
+        if (const int step = static_cast<int>(elapsed.count()); step != batteryStep) {
+            batteryStep = step;
+            InputReport battery;
+            battery.batteryLevel = 9 - step % 10;
+            battery.charging = (step / 10) % 2 != 0;
+            events.battery(battery);
+        }
         std::this_thread::sleep_for(std::chrono::milliseconds(4));
     }
     events.disconnected();

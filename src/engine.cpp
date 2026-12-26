@@ -270,6 +270,8 @@ struct Engine::Impl {
             snapshot.note = link.Note();
             snapshot.bus = link.GetBus();
             snapshot.factoryCalibration = c.sticksFromDevice;
+            snapshot.batteryPercent = -1;
+            snapshot.charging = false;
             snapshot.reportsPerSecond = 0;
             rateStart = Clock::now();
             rateCount = 0;
@@ -278,6 +280,18 @@ struct Engine::Impl {
         Log(c.sticksFromDevice ? L"Stick calibration read from the controller."
                                : L"Controller calibration unavailable; using default values.");
         UpdateXbox(CurrentSettings().xboxEnabled);
+    }
+
+    void SetBattery(const InputReport& report) { // needs the mutex
+        if (const int percent = BatteryPercent(report.batteryLevel); percent >= 0) {
+            snapshot.batteryPercent = percent;
+            snapshot.charging = report.charging;
+        }
+    }
+
+    void OnBattery(const InputReport& report) {
+        std::lock_guard lock(mutex);
+        SetBattery(report);
     }
 
     void OnReport(const InputReport& report) {
@@ -292,6 +306,7 @@ struct Engine::Impl {
             }
             pad = ToGamepad(report, calibration, mapping.deadzone, settings.gyroBias);
             snapshot.pad = pad;
+            SetBattery(report); // in shared mode every report carries it
             if (gyro.state == GyroCalibration::Running && pad.hasMotion) {
                 // Measures only what the factory calibration does not cover.
                 gyro.Add({pad.gyroDps.x + settings.gyroBias.x, pad.gyroDps.y + settings.gyroBias.y,
@@ -338,6 +353,7 @@ struct Engine::Impl {
             [this](const std::wstring& text) { SetStatus(text); },
             [this](Link& link, const Calibration& c) { OnConnected(link, c); },
             [this](const InputReport& report) { OnReport(report); },
+            [this](const InputReport& report) { OnBattery(report); },
             [this] { OnDisconnected(); },
         };
         while (!stop.stop_requested()) {

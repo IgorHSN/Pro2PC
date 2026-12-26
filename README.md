@@ -9,8 +9,8 @@ Games see an Xbox 360 controller with rumble; emulators get the gyro through DSU
    - **Installer** (`.exe`): creates shortcuts and an uninstaller; asks for administrator. If the
      ViGEmBus driver is missing, it offers to open the driver's own setup.
    - **Portable** (`-portable.zip`): extract it to a folder and open `Pro2PC.exe`; installs nothing
-     and does not ask for administrator. Install
-     [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) yourself.
+     and does not ask for administrator. If this PC does not have the ViGEmBus driver yet, run the
+     included `ViGEmBus_1.22.0_x64_x86_arm64.exe` once.
 2. **Cable:** just plug it in. **Bluetooth:** hold SYNC for 3 s, until the lights sweep.
    Do not pair it in Windows Settings: the controller rejects that kind of pairing.
 
@@ -83,6 +83,6 @@ and DSU from outside the app, with no controller needed.
 [SDL](https://github.com/libsdl-org/SDL/blob/main/src/joystick/hidapi/SDL_hidapi_switch2.c) (zlib),
 [maxbruk/switch2pro-bridge](https://github.com/maxbruk/switch2pro-bridge) (MIT),
 [jony25/switch2-pro-controller-windows](https://github.com/jony25/switch2-pro-controller-windows) (MIT),
-[ViGEmClient](https://github.com/nefarius/ViGEmClient) (MIT). The installer includes the unmodified
+[ViGEmClient](https://github.com/nefarius/ViGEmClient) (MIT). Both downloads include the unmodified
 ViGEmBus setup by Nefarius Software Solutions e.U. ([BSD-3-Clause](third_party/ViGEmBus-LICENSE.txt)).
 Independent project, not affiliated with Nintendo.

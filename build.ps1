@@ -21,7 +21,7 @@ if ($Release) { # installer and portable version
     $iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" |
         Where-Object { Test-Path $_ } | Select-Object -First 1
     if (-not $iscc) { throw 'Install Inno Setup 6: winget install JRSoftware.InnoSetup' }
-    # Official driver installer, embedded in ours. Only this exact file is accepted.
+    # Official driver installer, included in both packages. Only this exact file is accepted.
     $driver = Join-Path $build 'ViGEmBus_1.22.0_x64_x86_arm64.exe'
     if (-not (Test-Path $driver)) {
         Write-Host 'Downloading ViGEmBus 1.22.0...'
@@ -41,7 +41,7 @@ if ($Release) { # installer and portable version
     if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
     New-Item -ItemType Directory $stage | Out-Null
     Copy-Item "$dist\Pro2PC.exe", "$dist\pro2pc-cli.exe" $stage
-    Copy-Item "$PSScriptRoot\README.md" "$stage\README.md"
+    Copy-Item "$PSScriptRoot\README.md", "$PSScriptRoot\third_party\ViGEmBus-LICENSE.txt", $driver $stage
     # PowerShell 5.1's Compress-Archive writes paths with "\", which some extractors do not understand.
     & "$env:SystemRoot\System32\tar.exe" -a -c -f "$dist\$name.zip" -C $build $name
     if ($LASTEXITCODE) { throw 'Could not build the portable version.' }

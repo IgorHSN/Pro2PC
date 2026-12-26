@@ -1,4 +1,4 @@
-// Ferramenta de linha de comando para diagnóstico.
+// Command-line diagnostic tool.
 #include <windows.h>
 
 #include <winrt/base.h>
@@ -38,7 +38,7 @@ int Probe() {
     s2::VirtualXboxPad pad;
     std::wstring error;
     const bool ok = pad.PlugIn([](uint8_t, uint8_t) {}, error);
-    Print(ok ? L"ViGEmBus: controle virtual criado e removido com sucesso."
+    Print(ok ? L"ViGEmBus: virtual controller created and removed successfully."
              : L"ViGEmBus: " + error);
     return ok ? 0 : 1;
 }
@@ -72,14 +72,14 @@ int Run(const s2::Settings& settings, int seconds, bool pulse) {
         if (s.connected && tick % 10 == 0) {
             wchar_t line[400];
             swprintf_s(line,
-                       L"%5.0f Hz  bot=%08X  E(%+.2f %+.2f) D(%+.2f %+.2f)  acel(%+.2f %+.2f %+.2f)"
-                       L"  giro(%+7.1f %+7.1f %+7.1f)  vib(%u %u)  dsu=%d  bat=%d/9 %umV  calib=%s  xbox=%s",
+                       L"%5.0f Hz  btn=%08X  L(%+.2f %+.2f) R(%+.2f %+.2f)  accel(%+.2f %+.2f %+.2f)"
+                       L"  gyro(%+7.1f %+7.1f %+7.1f)  rumble(%u %u)  dsu=%d  bat=%d/9 %umV  calib=%s  xbox=%s",
                        s.reportsPerSecond, s.pad.buttons, s.pad.left.x, s.pad.left.y,
                        s.pad.right.x, s.pad.right.y, s.pad.accelG.x, s.pad.accelG.y,
                        s.pad.accelG.z, s.pad.gyroDps.x, s.pad.gyroDps.y, s.pad.gyroDps.z,
                        s.largeMotor, s.smallMotor, s.dsuClients, s.pad.batteryLevel, s.pad.batteryMv,
-                       s.factoryCalibration ? L"controle" : L"padrao",
-                       s.xboxReady ? L"sim" : L"nao");
+                       s.factoryCalibration ? L"controller" : L"default",
+                       s.xboxReady ? L"yes" : L"no");
             Print(line);
         }
     }
@@ -87,7 +87,7 @@ int Run(const s2::Settings& settings, int seconds, bool pulse) {
     return everConnected ? 0 : 2;
 }
 
-// Acompanha o usuário até cada botão, direção e eixo de giro aparecer ao menos uma vez.
+// Follows the user until every button, direction and gyro axis has shown up at least once.
 int Check(const s2::Settings& settings, int seconds) {
     struct Item {
         const wchar_t* name;
@@ -97,22 +97,22 @@ int Check(const s2::Settings& settings, int seconds) {
         {L"A", s2::BtnA},         {L"B", s2::BtnB},          {L"X", s2::BtnX},
         {L"Y", s2::BtnY},         {L"L", s2::BtnL},          {L"R", s2::BtnR},
         {L"ZL", s2::BtnZL},       {L"ZR", s2::BtnZR},        {L"-", s2::BtnMinus},
-        {L"+", s2::BtnPlus},      {L"Home", s2::BtnHome},    {L"Captura", s2::BtnCapture},
+        {L"+", s2::BtnPlus},      {L"Home", s2::BtnHome},    {L"Capture", s2::BtnCapture},
         {L"C", s2::BtnC},         {L"GL", s2::BtnGL},        {L"GR", s2::BtnGR},
-        {L"clique esq.", s2::BtnLStick}, {L"clique dir.", s2::BtnRStick},
-        {L"cima", s2::BtnUp},     {L"baixo", s2::BtnDown},   {L"esquerda", s2::BtnLeft},
-        {L"direita", s2::BtnRight}};
+        {L"left click", s2::BtnLStick}, {L"right click", s2::BtnRStick},
+        {L"up", s2::BtnUp},     {L"down", s2::BtnDown},   {L"left", s2::BtnLeft},
+        {L"right", s2::BtnRight}};
     std::vector<Item> items;
     for (const auto& b : kButtons) {
         items.push_back({b.first});
     }
     const size_t axes = items.size();
-    for (const wchar_t* name : {L"analógico esq. →", L"analógico esq. ←", L"analógico esq. ↑",
-                                L"analógico esq. ↓", L"analógico dir. →", L"analógico dir. ←",
-                                L"analógico dir. ↑", L"analógico dir. ↓", L"giro: frente sobe",
-                                L"giro: frente desce", L"giro: vira à direita",
-                                L"giro: vira à esquerda", L"giro: inclina à direita",
-                                L"giro: inclina à esquerda"}) {
+    for (const wchar_t* name : {L"left stick →", L"left stick ←", L"left stick ↑",
+                                L"left stick ↓", L"right stick →", L"right stick ←",
+                                L"right stick ↑", L"right stick ↓", L"gyro: front up",
+                                L"gyro: front down", L"gyro: turn right",
+                                L"gyro: turn left", L"gyro: tilt right",
+                                L"gyro: tilt left"}) {
         items.push_back({name});
     }
 
@@ -170,7 +170,7 @@ int Check(const s2::Settings& settings, int seconds) {
     }
     engine.Stop();
     wchar_t rates[80];
-    swprintf_s(rates, L"Leituras/s: de %.0f a %.0f", lowRate, highRate);
+    swprintf_s(rates, L"Reports/s: %.0f to %.0f", lowRate, highRate);
     Print(rates);
     std::wstring left;
     for (const Item& item : items) {
@@ -178,7 +178,7 @@ int Check(const s2::Settings& settings, int seconds) {
             left += (left.empty() ? L"" : L", ") + std::wstring(item.name);
         }
     }
-    Print(left.empty() ? L"COMPLETO: tudo respondeu." : L"FALTOU: " + left);
+    Print(left.empty() ? L"COMPLETE: everything responded." : L"MISSING: " + left);
     return left.empty() ? 0 : 3;
 }
 
@@ -213,18 +213,18 @@ int wmain(int argc, wchar_t** argv) {
             } else if (a == L"--seconds" && i + 1 < argc) {
                 seconds = _wtoi(argv[++i]);
             } else {
-                Print(L"Opção desconhecida: " + a);
+                Print(L"Unknown option: " + a);
                 return 64;
             }
         }
         return command == L"check" ? Check(settings, seconds > 0 ? seconds : 180)
                                    : Run(settings, seconds, pulse);
     }
-    Print(L"Uso:\n"
-          L"  pro2pc-cli probe                 mostra o que o Windows enxerga (não altera nada)\n"
-          L"  pro2pc-cli run [opções]          conecta e mostra os dados ao vivo (Ctrl+C encerra)\n"
-          L"  pro2pc-cli check [opções]        confere cada botão, direção e giro, um a um\n"
-          L"      --usb | --bluetooth | --simulate   (padrão: automático)\n"
-          L"      --no-xbox  --rumble  --port N  --seconds N  --log ARQUIVO");
+    Print(L"Usage:\n"
+          L"  pro2pc-cli probe                 shows what Windows sees (changes nothing)\n"
+          L"  pro2pc-cli run [options]         connects and shows live data (Ctrl+C to quit)\n"
+          L"  pro2pc-cli check [options]       checks every button, direction and gyro axis\n"
+          L"      --usb | --bluetooth | --simulate   (default: automatic)\n"
+          L"      --no-xbox  --rumble  --port N  --seconds N  --log FILE");
     return 64;
 }

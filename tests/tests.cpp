@@ -13,7 +13,7 @@ static int g_failures = 0;
 #define CHECK(cond)                                                                                \
     do {                                                                                           \
         if (!(cond)) {                                                                             \
-            std::printf("FALHOU %s:%d  %s\n", __FILE__, __LINE__, #cond);                          \
+            std::printf("FAILED %s:%d  %s\n", __FILE__, __LINE__, #cond);                          \
             ++g_failures;                                                                          \
         }                                                                                          \
     } while (0)
@@ -60,30 +60,30 @@ static void TestInput() {
     CHECK(r && r->buttons == (BtnA | BtnGL));
     CHECK(r->lx == 0x234 && r->ly == 0xAB1);
     CHECK(r->batteryMv == 3749);
-    CHECK(!r->hasMotion); // sensores ainda desligados
+    CHECK(!r->hasMotion); // sensors still off
     d[0x2A] = 1;
-    d[0x34] = 0xFF, d[0x35] = 0x0F; // acel. Z = 4095 -> 1 g
-    d[0x36] = 0x00, d[0x37] = 0x80; // giro X = -32768 -> -2000 graus/s
+    d[0x34] = 0xFF, d[0x35] = 0x0F; // accel Z = 4095 -> 1 g
+    d[0x36] = 0x00, d[0x37] = 0x80; // gyro X = -32768 -> -2000 degrees/s
     r = ParseInput05(d);
     CHECK(r->hasMotion && Near(r->accelG.z, 1.0f) && Near(r->gyroDps.x, -2000.0f, 0.1f));
     CHECK(!ParseInput05(std::span(d).first(15)));
 }
 
 static void TestInput09() {
-    // Relatório real, capturado de um controle em repouso (sem o ID).
+    // Real report, captured from a controller at rest (without the ID).
     auto d = Hex("e1 1f 00 00 00 02 28 85 70 08 85 38 00 00 1e a6 44 00 0c 02 30 b1 69 01 f2 35");
     auto r = ParseInput09(d);
     CHECK(r && r->buttons == 0 && !r->hasMotion);
     CHECK(r->batteryLevel == 7 && r->charging);
     CHECK(r->lx == 0x802 && r->ly == 0x852 && r->rx == 0x870 && r->ry == 0x850);
     Calibration c;
-    CHECK(NormalizeStick(r->lx, r->ly, c.left, 0.05f).y > 0.0f); // desviaria sozinho
+    CHECK(NormalizeStick(r->lx, r->ly, c.left, 0.05f).y > 0.0f); // would drift on its own
     CenterSticks(c, *r);
     CHECK(NormalizeStick(r->lx, r->ly, c.left, 0.05f).y == 0.0f);
     InputReport held;
     held.lx = 3600;
     CenterSticks(c, held);
-    CHECK(c.left.x.neutral == 0x802); // analógico empurrado não vira centro
+    CHECK(c.left.x.neutral == 0x802); // a pushed stick does not become the center
 
     d[2] = 0x21, d[3] = 0x48, d[4] = 0x1C;
     r = ParseInput09(d);
@@ -91,7 +91,7 @@ static void TestInput09() {
 }
 
 static void TestCalibration() {
-    // Exemplos reais publicados em memory_layout.md.
+    // Real examples published in memory_layout.md.
     const auto left = ParseStickCalibration(Hex("B3 67 83 2E 66 5E 3A 06 5F"));
     CHECK(left && left->x.neutral == 0x7B3 && left->y.neutral == 0x836);
     CHECK(left->x.max == 0x62E && left->y.max == 0x5E6);
@@ -101,7 +101,7 @@ static void TestCalibration() {
 
     Calibration c;
     std::vector<uint8_t> block(0x40, 0xFF);
-    ApplyCalibrationBlock(c, kFlashUserLeftStick, block); // sem marcador: ignora
+    ApplyCalibrationBlock(c, kFlashUserLeftStick, block); // no marker: ignored
     CHECK(!c.sticksFromDevice && c.left.x.neutral == 2048);
     const auto gyro = Hex("3B E0 D3 41 C6 60 6A BC 4D D7 A2 BB 71 1E DD 37");
     std::copy(gyro.begin(), gyro.end(), block.begin());
@@ -115,12 +115,12 @@ static void TestCalibration() {
     CHECK(NormalizeStick(s.x.neutral, s.y.neutral, s, 0.05f).x == 0.0f);
     CHECK(Near(NormalizeStick(s.x.neutral + s.x.max, s.y.neutral, s, 0.05f).x, 1.0f));
     CHECK(Near(NormalizeStick(s.x.neutral - s.x.min, s.y.neutral, s, 0.05f).x, -1.0f));
-    CHECK(Near(NormalizeStick(0, s.y.neutral, s, 0.05f).x, -1.0f)); // além do limite
+    CHECK(Near(NormalizeStick(0, s.y.neutral, s, 0.05f).x, -1.0f)); // beyond the limit
     const auto diagonal = NormalizeStick(4095, 4095, s, 0.05f);
     CHECK(Near(std::hypot(diagonal.x, diagonal.y), 1.0f));
-    CHECK(NormalizeStick(s.x.neutral + 60, s.y.neutral, s, 0.05f).x == 0.0f); // zona morta
+    CHECK(NormalizeStick(s.x.neutral + 60, s.y.neutral, s, 0.05f).x == 0.0f); // deadzone
     const float edge = NormalizeStick(s.x.neutral + 90, s.y.neutral, s, 0.05f).x;
-    CHECK(edge > 0.0f && edge < 0.02f); // sai da zona morta sem salto
+    CHECK(edge > 0.0f && edge < 0.02f); // leaves the deadzone without a jump
 }
 
 static void TestCommands() {
@@ -132,10 +132,10 @@ static void TestCommands() {
     reply.resize(0x50, 0x5A);
     const auto block = ParseFlashReply(reply, 0x13040);
     CHECK(block && (*block)[0] == 0x5A && (*block)[0x3F] == 0x5A);
-    CHECK(!ParseFlashReply(reply, 0x13080)); // resposta de outro endereço
+    CHECK(!ParseFlashReply(reply, 0x13080)); // reply from another address
     CHECK(!ParseFlashReply(std::span(reply).first(0x4F), 0x13040));
 
-    // O app não pode enviar comandos que gravam no controle durante a inicialização.
+    // The app must not send commands that write to the controller during initialization.
     for (Bus bus : {Bus::Usb, Bus::Bluetooth}) {
         for (const Command& c : InitSequence(bus)) {
             CHECK(c.command != 0x02 && c.command != 0x0D && c.command != 0x15);
@@ -147,14 +147,14 @@ static void TestCommands() {
 static void TestRumble() {
     const auto usb = BuildRumble(Bus::Usb, 0x13, 0, 0, 1.0f);
     CHECK(usb[0] == 0x02 && usb[1] == 0x53 && usb[17] == 0x53);
-    // Quadro parado: só as frequências 0x187 e 0x112.
+    // Idle frame: only the 0x187 and 0x112 frequencies.
     CHECK(usb[2] == 0x87 && usb[3] == 0x01 && usb[4] == 0x20 && usb[5] == 0x11 && usb[6] == 0x00);
     const auto full = BuildRumble(Bus::Bluetooth, 0, 255, 255, 1.0f);
     CHECK(full[0] == 0x00);
     const int high = ((full[3] & 0xFC) << 4) | ((full[4] & 0x0F) << 12);
     const int low = (full[5] & 0xC0) | (full[6] << 8);
     CHECK(high == (29000 & ~0x3F) && low == (29000 & ~0x3F));
-    CHECK(BuildRumble(Bus::Usb, 0, 255, 255, 9.0f)[6] == full[6]); // intensidade limitada a 100%
+    CHECK(BuildRumble(Bus::Usb, 0, 255, 255, 9.0f)[6] == full[6]); // strength capped at 100%
 }
 
 static void TestBluetooth() {
@@ -166,7 +166,7 @@ static void TestBluetooth() {
     CHECK(back && back->host == 0x48F1EB85115FULL);
     CHECK(PairingAddresses(0x48F1EB3AEB81ULL) == Hex("00 02 81 eb 3a eb f1 48 81 eb 3a eb f1 48"));
 
-    // Troca real entre console e controle, publicada em commands.md.
+    // Real exchange between console and controller, published in commands.md.
     const auto answer = PairingResponse(ToKey("3503e92982877124bea80c664615834b"),
                                         ToKey("5cf6ee792cdf05e1ba2b6325c41a5f10"),
                                         ToKey("6fc6df8ad8fedf15bb8c15e91f320544"));
@@ -177,19 +177,19 @@ static void TestMapping() {
     Gamepad pad;
     MappingOptions options;
     pad.buttons = BtnB;
-    CHECK(ToXbox(pad, options).buttons == XbA); // por posição
+    CHECK(ToXbox(pad, options).buttons == XbA); // by position
     options.matchLetters = true;
-    CHECK(ToXbox(pad, options).buttons == XbB); // pela letra
+    CHECK(ToXbox(pad, options).buttons == XbB); // by printed letter
     pad.buttons = BtnZL | BtnGL | BtnHome;
     CHECK(ToXbox(pad, options).buttons == XbGuide && ToXbox(pad, options).leftTrigger == 255);
     options.gl = 1;
     CHECK(ToXbox(pad, options).buttons == (XbGuide | XbA));
-    options.gl = 999; // valor inválido vindo do arquivo
+    options.gl = 999; // invalid value from the file
     CHECK(ToXbox(pad, options).buttons == XbGuide);
     pad.left = {1.0f, -1.0f};
     CHECK(ToXbox(pad, options).lx == 32767 && ToXbox(pad, options).ly == -32767);
 
-    // Parado sobre a mesa: gravidade em +Z no controle, y = -1 no DSU (e no 3DS emulado).
+    // Resting on a table: gravity on controller +Z, y = -1 in DSU (and in the emulated 3DS).
     Gamepad flat;
     flat.accelG = {0, 0, 1};
     flat.gyroDps = {10, 20, 30};
@@ -210,10 +210,10 @@ static void TestDsu() {
     auto request = Hex("44 53 55 43 e9 03 04 00 00 00 00 00 01 00 00 00 00 00 10 00");
     const uint32_t crc = Crc32(request);
     DsuRequest parsed;
-    CHECK(!ParseDsuRequest(request, parsed)); // CRC errado
+    CHECK(!ParseDsuRequest(request, parsed)); // wrong CRC
     std::memcpy(&request[8], &crc, 4);
     CHECK(ParseDsuRequest(request, parsed) && parsed.type == kDsuVersion);
-    request[6] = 0xFF; // tamanho declarado maior que o pacote
+    request[6] = 0xFF; // declared length larger than the packet
     CHECK(!ParseDsuRequest(request, parsed));
 }
 
@@ -226,7 +226,7 @@ int main() {
     TestBluetooth();
     TestMapping();
     TestDsu();
-    std::printf(g_failures ? "%d verificacoes falharam\n" : "Todos os testes passaram\n",
+    std::printf(g_failures ? "%d checks failed\n" : "All tests passed\n",
                 g_failures);
     return g_failures != 0;
 }

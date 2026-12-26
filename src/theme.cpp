@@ -28,7 +28,7 @@ void RoundPath(GraphicsPath& path, RectF r, float radius) {
     path.CloseFigure();
 }
 
-Color RingColor(float turn) { // 0..1, uma volta completa
+Color RingColor(float turn) { // 0..1, one full turn
     constexpr COLORREF stops[] = {RGB(56, 182, 255),  RGB(122, 107, 255), RGB(255, 95, 162),
                                   RGB(255, 138, 76),  RGB(255, 210, 74),  RGB(71, 217, 160)};
     constexpr int count = static_cast<int>(std::size(stops));
@@ -63,7 +63,7 @@ Palette ResolvePalette(ThemeMode mode) {
 }
 
 void ApplyTitleBar(HWND window, const Palette& p) {
-    // Atributos desconhecidos em versões antigas do Windows falham sem efeito.
+    // Attributes unknown to older Windows versions fail harmlessly.
     const BOOL dark = p.dark;
     DwmSetWindowAttribute(window, 20 /* USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
     const COLORREF caption = p.highContrast ? 0xFFFFFFFF : p.background;
@@ -87,7 +87,7 @@ void DrawRing(Graphics& g, RectF r, float radius, float width, const Palette& pa
         g.DrawPath(&pen, &path);
         return;
     }
-    // O GDI+ não tem gradiente cônico: monta um pequeno, por ângulo, e o estica sobre o anel.
+    // GDI+ has no conic gradient: build a small one, by angle, and stretch it over the ring.
     constexpr int kSize = 48;
     Bitmap colors(kSize, kSize, PixelFormat32bppARGB);
     BitmapData data;
@@ -113,7 +113,7 @@ void DrawRing(Graphics& g, RectF r, float radius, float width, const Palette& pa
 void DrawIcon(Graphics& g, Icon icon, float cx, float cy, float size, COLORREF color) {
     const GraphicsState state = g.Save();
     g.TranslateTransform(cx - size / 2, cy - size / 2);
-    g.ScaleTransform(size / 24, size / 24); // desenhados em uma grade de 24x24
+    g.ScaleTransform(size / 24, size / 24); // drawn on a 24x24 grid
     Pen pen(ToColor(color), 2.1f);
     pen.SetStartCap(LineCapRound);
     pen.SetEndCap(LineCapRound);

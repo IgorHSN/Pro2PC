@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.21)
-project(Pro2PC VERSION 1.0.0 LANGUAGES CXX RC)
+project(Pro2PC VERSION 1.1.0 LANGUAGES CXX RC)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-# Executável único, sem exigir o Visual C++ Redistributable.
+# Single executable, no Visual C++ Redistributable required.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 add_compile_options(/utf-8 /W4 /permissive- /EHsc)

@@ -25,7 +25,7 @@ using Clock = std::chrono::steady_clock;
 std::mutex g_logMutex;
 std::wstring g_logPath;
 
-// Repete a vibração enquanto estiver ativa: o controle para sozinho sem quadros novos.
+// Repeats the rumble while it is active: the controller stops by itself without new frames.
 class RumbleSender {
 public:
     void Start(Link& link) {
@@ -121,7 +121,7 @@ struct GyroAverage {
         }
         bool still = count >= 20;
         for (int i = 0; i < 3; ++i) {
-            // Parado, o ruído fica bem abaixo disso; um desvio enorme também é suspeito.
+            // At rest, noise stays well below this; a huge bias is suspicious too.
             still = still && high[i] - low[i] < 6.0f && std::fabs(sum[i] / count) < 20.0;
         }
         if (still) {
@@ -137,7 +137,7 @@ struct GyroAverage {
 void SetLogFile(const std::wstring& path) {
     std::lock_guard lock(g_logMutex);
     g_logPath = path;
-    DeleteFileW(path.c_str()); // um registro por execução
+    DeleteFileW(path.c_str()); // one log per run
 }
 
 void Log(const std::wstring& line) {
@@ -164,7 +164,7 @@ std::wstring ErrorText(unsigned long code) {
 }
 
 struct Engine::Impl {
-    mutable std::mutex mutex; // protege settings, snapshot, calibration e gyro
+    mutable std::mutex mutex; // guards settings, snapshot, calibration and gyro
     Settings settings;
     Snapshot snapshot;
     Calibration calibration;
@@ -173,15 +173,15 @@ struct Engine::Impl {
     Clock::time_point rateStart;
     int rateCount = 0;
 
-    // Só a thread da sessão conecta e desconecta; submit também acontece por ela ou pelos
-    // callbacks do Bluetooth, que terminam antes de disconnected().
+    // Only the session thread connects and disconnects; submit also runs there or in the
+    // Bluetooth callbacks, which end before disconnected().
     VirtualXboxPad xbox;
     bool xboxPlugged = false;
     XboxReport lastXbox;
     DsuServer dsu;
     RumbleSender rumble;
     std::jthread thread;
-    bool paused = false; // usado só pela thread da interface
+    bool paused = false; // used by the UI thread only
 
     void StartSession() {
         paused = false;
@@ -229,14 +229,14 @@ struct Engine::Impl {
             xboxPlugged = xbox.PlugIn(
                 [this](uint8_t large, uint8_t small) { SetRumble(large, small); }, error);
             lastXbox = {};
-            status = xboxPlugged ? L"Ativo" : error;
+            status = xboxPlugged ? L"Active" : error;
         } else {
             xbox.Unplug();
             xboxPlugged = false;
             SetRumble(0, 0);
         }
         if (!status.empty()) {
-            Log(L"Xbox 360 virtual: " + status);
+            Log(L"Virtual Xbox 360: " + status);
         }
         std::lock_guard lock(mutex);
         snapshot.xboxReady = xboxPlugged;
@@ -245,13 +245,13 @@ struct Engine::Impl {
 
     void StartDsu() {
         const Settings s = CurrentSettings();
-        std::wstring status = L"Desligado";
+        std::wstring status = L"Off";
         bool ready = false;
         dsu.Stop();
         if (s.dsuEnabled) {
             std::wstring error;
             ready = dsu.Start(s.dsuPort, error);
-            status = ready ? L"127.0.0.1:" + std::to_wstring(s.dsuPort) : L"Indisponível: " + error;
+            status = ready ? L"127.0.0.1:" + std::to_wstring(s.dsuPort) : L"Unavailable: " + error;
             Log(L"DSU: " + status);
         }
         std::lock_guard lock(mutex);
@@ -274,9 +274,9 @@ struct Engine::Impl {
             rateStart = Clock::now();
             rateCount = 0;
         }
-        SetStatus(link.GetBus() == Bus::Usb ? L"Conectado por USB" : L"Conectado por Bluetooth");
-        Log(c.sticksFromDevice ? L"Calibração dos analógicos lida do controle."
-                               : L"Calibração do controle indisponível; usando valores padrão.");
+        SetStatus(link.GetBus() == Bus::Usb ? L"Connected over USB" : L"Connected over Bluetooth");
+        Log(c.sticksFromDevice ? L"Stick calibration read from the controller."
+                               : L"Controller calibration unavailable; using default values.");
         UpdateXbox(CurrentSettings().xboxEnabled);
     }
 
@@ -293,7 +293,7 @@ struct Engine::Impl {
             pad = ToGamepad(report, calibration, mapping.deadzone, settings.gyroBias);
             snapshot.pad = pad;
             if (gyro.state == GyroCalibration::Running && pad.hasMotion) {
-                // Mede só o que a calibração de fábrica não cobre.
+                // Measures only what the factory calibration does not cover.
                 gyro.Add({pad.gyroDps.x + settings.gyroBias.x, pad.gyroDps.y + settings.gyroBias.y,
                           pad.gyroDps.z + settings.gyroBias.z});
             }
@@ -329,7 +329,7 @@ struct Engine::Impl {
                 gyro.state = GyroCalibration::Moved;
             }
         }
-        SetStatus(L"Controle desconectado");
+        SetStatus(L"Controller disconnected");
     }
 
     void Run(std::stop_token stop) {
@@ -349,7 +349,7 @@ struct Engine::Impl {
                        (s.connection == Connection::Automatic && IsUsbControllerPresent())) {
                 end = RunUsbSession(stop, events);
                 if (end == SessionEnd::NotFound) {
-                    SetStatus(L"Conecte o controle com um cabo USB-C de dados.");
+                    SetStatus(L"Connect the controller with a USB-C data cable.");
                 }
             } else {
                 BluetoothOptions options;
@@ -364,7 +364,7 @@ struct Engine::Impl {
                 };
                 end = RunBluetoothSession(stop, events, options);
             }
-            // Dá tempo de ler a mensagem e de o Windows remontar o dispositivo.
+            // Leaves time to read the message and for Windows to re-enumerate the device.
             const auto pause = end == SessionEnd::Failed ? 3000ms : 500ms;
             std::mutex m;
             std::unique_lock lock(m);
@@ -397,7 +397,7 @@ void Engine::Stop() {
 void Engine::Pause() {
     impl_->StopSession();
     impl_->paused = true;
-    impl_->SetStatus(L"Desconectado. Clique em Conectar para usar o controle.");
+    impl_->SetStatus(L"Disconnected. Click Connect to use the controller.");
 }
 
 void Engine::Resume() {
@@ -415,7 +415,7 @@ void Engine::Apply(const Settings& settings) {
     const bool restart = old.connection != settings.connection ||
                          old.xboxEnabled != settings.xboxEnabled ||
                          old.registerHost != settings.registerHost;
-    if (restart && !impl_->paused) { // pausado, as opções novas valem ao reconectar
+    if (restart && !impl_->paused) { // while paused, new options apply on reconnect
         Start(settings);
         return;
     }
@@ -461,37 +461,52 @@ GyroCalibration Engine::PollGyroCalibration(Vec3& bias) {
     return state;
 }
 
-// Configurações em um .ini ao lado do executável: fácil de copiar, editar ou apagar.
+// Settings live in a plain .ini: easy to copy, edit or delete.
 
 namespace {
 constexpr wchar_t kSection[] = L"Pro2PC";
+// Up to 1.0.0 the keys were in Portuguese; still read when the current one is missing.
+constexpr struct {
+    const wchar_t *key, *old;
+} kOldKeys[] = {
+    {L"Connection", L"Conexao"},    {L"Deadzone", L"ZonaMorta"}, {L"PrintedLetters", L"UsarLetras"},
+    {L"Capture", L"Captura"},       {L"Rumble", L"Vibracao"},    {L"DsuPort", L"PortaDSU"},
+    {L"RememberPC", L"RegistrarPC"}, {L"Theme", L"Tema"},        {L"GyroX", L"GiroX"},
+    {L"GyroY", L"GiroY"},           {L"GyroZ", L"GiroZ"},
+};
 }
 
 Settings LoadSettings(const std::wstring& path) {
     const auto number = [&](const wchar_t* key, int fallback, int low, int high) {
-        const int v = static_cast<int>(
-            GetPrivateProfileIntW(kSection, key, fallback, path.c_str()));
+        int missing = fallback;
+        for (const auto& k : kOldKeys) {
+            if (wcscmp(k.key, key) == 0) {
+                missing = static_cast<int>(
+                    GetPrivateProfileIntW(kSection, k.old, fallback, path.c_str()));
+            }
+        }
+        const int v = static_cast<int>(GetPrivateProfileIntW(kSection, key, missing, path.c_str()));
         return v < low || v > high ? fallback : v;
     };
     const int targets = static_cast<int>(ExtraButtonTargets().size()) - 1;
     Settings s;
-    s.connection = static_cast<Connection>(number(L"Conexao", 0, 0, 2));
-    s.mapping.deadzone = number(L"ZonaMorta", 5, 0, 30) / 100.0f;
-    s.mapping.matchLetters = number(L"UsarLetras", 0, 0, 1) != 0;
+    s.connection = static_cast<Connection>(number(L"Connection", 0, 0, 2));
+    s.mapping.deadzone = number(L"Deadzone", 5, 0, 30) / 100.0f;
+    s.mapping.matchLetters = number(L"PrintedLetters", 0, 0, 1) != 0;
     s.mapping.gl = number(L"GL", 0, 0, targets);
     s.mapping.gr = number(L"GR", 0, 0, targets);
     s.mapping.c = number(L"C", 0, 0, targets);
-    s.mapping.capture = number(L"Captura", 0, 0, targets);
-    s.rumble = number(L"Vibracao", 80, 0, 100) / 100.0f;
+    s.mapping.capture = number(L"Capture", 0, 0, targets);
+    s.rumble = number(L"Rumble", 80, 0, 100) / 100.0f;
     s.xboxEnabled = number(L"Xbox360", 1, 0, 1) != 0;
     s.dsuEnabled = number(L"DSU", 1, 0, 1) != 0;
-    s.dsuPort = static_cast<uint16_t>(number(L"PortaDSU", 26760, 1024, 65535));
-    s.registerHost = number(L"RegistrarPC", 0, 0, 1) != 0;
-    s.theme = number(L"Tema", 0, 0, 2);
-    // Milésimos de grau por segundo.
-    s.gyroBias = {number(L"GiroX", 0, -20000, 20000) / 1000.0f,
-                  number(L"GiroY", 0, -20000, 20000) / 1000.0f,
-                  number(L"GiroZ", 0, -20000, 20000) / 1000.0f};
+    s.dsuPort = static_cast<uint16_t>(number(L"DsuPort", 26760, 1024, 65535));
+    s.registerHost = number(L"RememberPC", 0, 0, 1) != 0;
+    s.theme = number(L"Theme", 0, 0, 2);
+    // Thousandths of a degree per second.
+    s.gyroBias = {number(L"GyroX", 0, -20000, 20000) / 1000.0f,
+                  number(L"GyroY", 0, -20000, 20000) / 1000.0f,
+                  number(L"GyroZ", 0, -20000, 20000) / 1000.0f};
     return s;
 }
 
@@ -500,22 +515,22 @@ bool SaveSettings(const std::wstring& path, const Settings& s) {
         return WritePrivateProfileStringW(kSection, key, std::to_wstring(value).c_str(),
                                           path.c_str()) != 0;
     };
-    bool ok = write(L"Conexao", static_cast<long>(s.connection));
-    ok &= write(L"ZonaMorta", std::lround(s.mapping.deadzone * 100));
-    ok &= write(L"UsarLetras", s.mapping.matchLetters);
+    bool ok = write(L"Connection", static_cast<long>(s.connection));
+    ok &= write(L"Deadzone", std::lround(s.mapping.deadzone * 100));
+    ok &= write(L"PrintedLetters", s.mapping.matchLetters);
     ok &= write(L"GL", s.mapping.gl);
     ok &= write(L"GR", s.mapping.gr);
     ok &= write(L"C", s.mapping.c);
-    ok &= write(L"Captura", s.mapping.capture);
-    ok &= write(L"Vibracao", std::lround(s.rumble * 100));
+    ok &= write(L"Capture", s.mapping.capture);
+    ok &= write(L"Rumble", std::lround(s.rumble * 100));
     ok &= write(L"Xbox360", s.xboxEnabled);
     ok &= write(L"DSU", s.dsuEnabled);
-    ok &= write(L"PortaDSU", s.dsuPort);
-    ok &= write(L"RegistrarPC", s.registerHost);
-    ok &= write(L"Tema", s.theme);
-    ok &= write(L"GiroX", std::lround(s.gyroBias.x * 1000));
-    ok &= write(L"GiroY", std::lround(s.gyroBias.y * 1000));
-    ok &= write(L"GiroZ", std::lround(s.gyroBias.z * 1000));
+    ok &= write(L"DsuPort", s.dsuPort);
+    ok &= write(L"RememberPC", s.registerHost);
+    ok &= write(L"Theme", s.theme);
+    ok &= write(L"GyroX", std::lround(s.gyroBias.x * 1000));
+    ok &= write(L"GyroY", std::lround(s.gyroBias.y * 1000));
+    ok &= write(L"GyroZ", std::lround(s.gyroBias.z * 1000));
     return ok;
 }
 

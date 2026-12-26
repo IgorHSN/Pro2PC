@@ -1,4 +1,4 @@
-// Servidor DSU (protocolo Cemuhook): entrega giroscópio e acelerômetro a emuladores.
+// DSU server (Cemuhook protocol): feeds gyro and accelerometer data to emulators.
 #pragma once
 
 #include <cstdint>
@@ -16,7 +16,7 @@ public:
     DsuServer(const DsuServer&) = delete;
     DsuServer& operator=(const DsuServer&) = delete;
 
-    // Escuta somente em 127.0.0.1.
+    // Listens on 127.0.0.1 only.
     bool Start(uint16_t port, std::wstring& error);
     void Stop();
     void SetPad(const DsuPadInfo& info);

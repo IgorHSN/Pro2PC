@@ -1,5 +1,5 @@
-// A interface com o driver (GUID, códigos e estruturas) segue BusShared.h do projeto ViGEmClient,
-// publicado sob licença MIT por Benjamin Höglinger-Stelzer.
+// The driver interface (GUID, codes and structures) follows BusShared.h from the ViGEmClient project,
+// published under the MIT license by Benjamin Höglinger-Stelzer.
 #include "vigem.h"
 
 #include <windows.h>
@@ -32,11 +32,11 @@ constexpr DWORD kSubmit = Code(0x201, FILE_WRITE_DATA);
 struct PlugInRequest {
     ULONG size = sizeof(PlugInRequest);
     ULONG serial = 0;
-    ULONG type = 0; // 0 = Xbox 360 com fio
+    ULONG type = 0; // 0 = wired Xbox 360
     USHORT vendor = 0x045E;
     USHORT product = 0x028E;
 };
-struct SerialRequest { // desconectar e aguardar pronto
+struct SerialRequest { // unplug and wait until ready
     ULONG size = sizeof(SerialRequest);
     ULONG serial = 0;
 };
@@ -57,7 +57,7 @@ struct NotificationRequest {
 static_assert(sizeof(PlugInRequest) == 16 && sizeof(SubmitRequest) == 20 &&
               sizeof(NotificationRequest) == 12);
 
-// Envia um pedido e espera; cancel (opcional) interrompe a espera.
+// Sends a request and waits; cancel (optional) interrupts the wait.
 template <typename T>
 bool Request(HANDLE bus, DWORD code, T& data, HANDLE event, DWORD timeoutMs,
              HANDLE cancel = nullptr) {
@@ -74,7 +74,7 @@ bool Request(HANDLE bus, DWORD code, T& data, HANDLE event, DWORD timeoutMs,
     const HANDLE handles[2] = {event, cancel};
     if (WaitForMultipleObjects(cancel ? 2 : 1, handles, FALSE, timeoutMs) != WAIT_OBJECT_0) {
         CancelIoEx(bus, &io);
-        GetOverlappedResult(bus, &io, &done, TRUE); // o driver ainda usa data até aqui
+        GetOverlappedResult(bus, &io, &done, TRUE); // the driver still uses data until this point
         SetLastError(ERROR_TIMEOUT);
         return false;
     }
@@ -136,10 +136,10 @@ bool VirtualXboxPad::PlugIn(RumbleHandler onRumble, std::wstring& error) {
     Unplug();
     Impl& d = *impl_;
     if (!d.OpenBus()) {
-        error = L"O driver ViGEmBus não foi encontrado ou não respondeu.";
+        error = L"The ViGEmBus driver was not found or did not respond.";
         return false;
     }
-    // Números já usados por outros programas são recusados pelo driver; tenta o próximo.
+    // The driver rejects numbers already used by other programs; try the next one.
     for (ULONG serial = 1; serial <= 64 && !d.serial; ++serial) {
         PlugInRequest request;
         request.serial = serial;
@@ -148,14 +148,14 @@ bool VirtualXboxPad::PlugIn(RumbleHandler onRumble, std::wstring& error) {
         }
     }
     if (!d.serial) {
-        error = L"O ViGEmBus recusou criar o controle virtual: " + ErrorText(GetLastError());
+        error = L"ViGEmBus refused to create the virtual controller: " + ErrorText(GetLastError());
         Unplug();
         return false;
     }
     SerialRequest ready;
     ready.serial = d.serial;
     if (!Request(d.bus, kWaitReady, ready, d.event, 5000)) {
-        Log(L"ViGEm: o driver não confirmou que o controle virtual está pronto.");
+        Log(L"ViGEm: the driver did not confirm that the virtual controller is ready.");
     }
 
     ResetEvent(d.cancel);

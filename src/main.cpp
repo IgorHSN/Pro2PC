@@ -1,7 +1,7 @@
-// Janela principal.
+// Main window.
 //
-// Os controles são os nativos do Windows, para manter teclado e leitores de tela; só a aparência é
-// nossa: os botões pelo NM_CUSTOMDRAW, os demais pelo ControlProc.
+// The controls are native, to keep keyboard and screen reader support; only the look is ours:
+// buttons through NM_CUSTOMDRAW, the rest through ControlProc.
 #include <windows.h>
 #include <windowsx.h>
 
@@ -54,7 +54,7 @@ enum ControlId {
     IdTheme,
 };
 
-// Aparência de um texto; fica no GWLP_USERDATA do controle.
+// How a text looks; stored in the control's GWLP_USERDATA.
 enum class TextStyle { Normal, Muted, Accent, Title, Status, Detail };
 
 struct Placement {
@@ -78,20 +78,20 @@ struct App {
     std::wstring iniPath, logPath;
     bool inTray = false;
     bool saveFailed = false;
-    bool simulate = false; // --simulate, para testar sem controle
+    bool simulate = false; // --simulate, to test without a controller
 } g;
 
-// Cartões da janela, em unidades de 96 DPI. O do controle é desenhado pelo próprio painel.
+// Window cards, in 96 DPI units. The controller card is drawn by the panel itself.
 constexpr RECT kCards[] = {
-    {24, 390, 464, 474},  // estado
-    {24, 484, 464, 588},  // ações
-    {480, 62, 896, 168},  // conexão
-    {480, 178, 896, 386}, // controles
-    {480, 396, 896, 466}, // vibração
-    {480, 476, 896, 588}, // giroscópio
+    {24, 390, 464, 474},  // status
+    {24, 484, 464, 588},  // actions
+    {480, 62, 896, 168},  // connection
+    {480, 178, 896, 386}, // controls
+    {480, 396, 896, 466}, // rumble
+    {480, 476, 896, 588}, // gyro
 };
 constexpr int kActionsCard = 1;
-constexpr int kSeparators[] = {128, 244, 278, 312, 346}; // entre as linhas da coluna direita
+constexpr int kSeparators[] = {128, 244, 278, 312, 346}; // between the rows of the right column
 
 int Scale(int value) {
     return MulDiv(value, static_cast<int>(GetDpiForWindow(g.window)), 96);
@@ -104,18 +104,18 @@ std::wstring TextOf(HWND window) {
 }
 
 void SetTextIfChanged(HWND window, const std::wstring& text) {
-    // Evita piscar e não repete anúncios em leitores de tela.
+    // Avoids flicker and repeated screen reader announcements.
     if (TextOf(window) != text) {
         SetWindowTextW(window, text.c_str());
     }
 }
 
-// ---- Desenho dos controles ----
+// ---- Control drawing ----
 
 template <class Draw>
 void Buffered(HDC dc, const RECT& rc, COLORREF background, Draw draw) {
     HDC memory = CreateCompatibleDC(dc);
-    // Em DIB o GDI+ escreve direto na memória; em bitmap de dispositivo ele copia ida e volta.
+    // With a DIB, GDI+ writes straight to memory; with a device bitmap it copies back and forth.
     BITMAPINFO info{};
     info.bmiHeader = {sizeof(BITMAPINFOHEADER), std::max<LONG>(rc.right, 1), -std::max<LONG>(rc.bottom, 1),
                       1, 32, BI_RGB};
@@ -151,7 +151,7 @@ RectF Inset(const RECT& rc, float by) {
     return {by, by, rc.right - by * 2, rc.bottom - by * 2};
 }
 
-// O anel só aparece para quem navega pelo teclado, como o contorno de foco do Windows.
+// The ring only shows for keyboard users, like the Windows focus outline.
 bool ShowsFocus(HWND window) {
     return GetFocus() == window && !(SendMessageW(window, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS);
 }
@@ -175,7 +175,7 @@ void PaintToggle(HWND window, HDC dc, const RECT& rc, bool hot) {
         }
         const bool on = Button_GetCheck(window) == BST_CHECKED;
         RECT r{Scale(12), 0, rc.right - Scale(12), rc.bottom};
-        Text(mem, on ? L"Ligado" : L"Desligado", r, on ? p.accent : p.muted,
+        Text(mem, on ? L"On" : L"Off", r, on ? p.accent : p.muted,
              DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
         r.right -= Scale(66);
         Text(mem, TextOf(window), r, p.ink, DT_VCENTER | DT_SINGLELINE);
@@ -198,7 +198,7 @@ constexpr Action kActions[] = {
 
 void PaintAction(HWND window, const Action& action, HDC dc, const RECT& rc, bool hot, bool pressed) {
     const Palette& p = g.palette;
-    // Desconectado, "Conectar" é o próximo passo: ganha a cor de destaque.
+    // While disconnected, "Connect" is the next step, so it gets the accent color.
     const bool call = action.id == IdConnect && g.engine.IsPaused();
     Buffered(dc, rc, p.card, [&](HDC mem) {
         Shapes(mem, [&](Graphics& gr) {
@@ -250,7 +250,7 @@ void PaintLabel(HWND window, HDC dc, const RECT& rc) {
             SelectObject(mem, g.smallFont);
         }
         const UINT flags = (right ? DT_RIGHT : DT_LEFT) | DT_WORDBREAK;
-        RECT size{0, 0, rc.right, 0}; // o DT_VCENTER não vale para texto com quebra de linha
+        RECT size{0, 0, rc.right, 0}; // DT_VCENTER does not apply to wrapped text
         DrawTextW(mem, text.c_str(), -1, &size, flags | DT_CALCRECT | DT_NOPREFIX);
         const LONG top = std::max<LONG>(0, (rc.bottom - size.bottom) / 2);
         const COLORREF color = style == TextStyle::Accent ? p.accent
@@ -313,7 +313,7 @@ LRESULT CALLBACK ControlProc(HWND window, UINT message, WPARAM w, LPARAM l, UINT
     case WM_ERASEBKGND:
         return 1;
     case WM_PAINT: {
-        InvalidateRect(window, nullptr, FALSE); // sempre o controle inteiro
+        InvalidateRect(window, nullptr, FALSE); // always the whole control
         PAINTSTRUCT ps;
         HDC dc = BeginPaint(window, &ps);
         RECT rc;
@@ -335,8 +335,8 @@ LRESULT CALLBACK ControlProc(HWND window, UINT message, WPARAM w, LPARAM l, UINT
     case CB_SETCURSEL:
     case CB_SHOWDROPDOWN:
     case TBM_SETPOS: {
-        // Nessas mensagens o Windows pode desenhar direto, sem WM_PAINT. Sem WS_VISIBLE ele não
-        // desenha; vale só para textos, porque nos outros atrapalharia o foco.
+        // On these messages Windows may draw directly, without WM_PAINT. Without WS_VISIBLE it does
+        // not draw; texts only, because on other controls it would disturb the focus.
         const LONG_PTR style = GetWindowLongPtrW(window, GWL_STYLE);
         const bool hide = message == WM_SETTEXT && (style & WS_VISIBLE);
         if (hide) {
@@ -355,7 +355,7 @@ LRESULT CALLBACK ControlProc(HWND window, UINT message, WPARAM w, LPARAM l, UINT
 
 void OnDrawListItem(const DRAWITEMSTRUCT& item) {
     if (item.itemState & ODS_COMBOBOXEDIT) {
-        InvalidateRect(item.hwndItem, nullptr, FALSE); // a parte fechada é do PaintCombo
+        InvalidateRect(item.hwndItem, nullptr, FALSE); // PaintCombo handles the closed part
         return;
     }
     if (item.itemID == static_cast<UINT>(-1)) {
@@ -373,7 +373,7 @@ void OnDrawListItem(const DRAWITEMSTRUCT& item) {
     Text(item.hDC, text, rc, selected ? p.onAccent : p.ink, DT_VCENTER | DT_SINGLELINE);
 }
 
-// ---- Montagem da janela ----
+// ---- Window setup ----
 
 HWND Add(const wchar_t* cls, const std::wstring& text, DWORD style, int id, int x, int y, int w,
          int h, UINT_PTR kind = 0) {
@@ -437,7 +437,7 @@ void Layout() {
     g.nameFont = font(19, FW_SEMIBOLD);
     for (const Placement& p : g.placements) {
         SendMessageW(p.window, WM_SETFONT, reinterpret_cast<WPARAM>(g.font), TRUE);
-        SendMessageW(p.window, CB_SETITEMHEIGHT, static_cast<WPARAM>(-1), Scale(22)); // só listas entendem
+        SendMessageW(p.window, CB_SETITEMHEIGHT, static_cast<WPARAM>(-1), Scale(22)); // only lists understand it
         SendMessageW(p.window, CB_SETITEMHEIGHT, 0, Scale(26));
         MoveWindow(p.window, Scale(p.x), Scale(p.y), Scale(p.w), Scale(p.h), TRUE);
     }
@@ -454,35 +454,35 @@ void ApplyTheme() {
 }
 
 const wchar_t* ConnectLabel() {
-    return g.engine.IsPaused() ? L"Conectar" : g.snapshot.connected ? L"Desconectar" : L"Parar busca";
+    return g.engine.IsPaused() ? L"Connect" : g.snapshot.connected ? L"Disconnect" : L"Stop search";
 }
 
 const wchar_t* ThemeLabel() {
-    constexpr const wchar_t* labels[] = {L"Tema: auto", L"Tema: claro", L"Tema: escuro"};
+    constexpr const wchar_t* labels[] = {L"Theme: auto", L"Theme: light", L"Theme: dark"};
     return labels[g.settings.theme];
 }
 
 void CreateControls() {
     const Settings& s = g.settings;
 
-    g.status = AddLabel(L"Iniciando…", 190, 10, 706, 24, TextStyle::Status, true);
+    g.status = AddLabel(L"Starting…", 190, 10, 706, 24, TextStyle::Status, true);
     g.detail = AddLabel(L"", 190, 33, 706, 18, TextStyle::Detail, true);
-    g.panel = Add(kPanelClass, L"Visualização do controle", 0, -1, 18, 56, 452, 330);
-    AddLabel(L"Xbox 360 virtual", 40, 395, 120, 36, TextStyle::Muted);
+    g.panel = Add(kPanelClass, L"Controller view", 0, -1, 18, 56, 452, 330);
+    AddLabel(L"Virtual Xbox 360", 40, 395, 120, 36, TextStyle::Muted);
     g.xboxStatus = AddLabel(L"", 164, 395, 284, 36, TextStyle::Normal, true);
-    AddLabel(L"Emuladores (DSU)", 40, 433, 120, 36, TextStyle::Muted);
+    AddLabel(L"Emulators (DSU)", 40, 433, 120, 36, TextStyle::Muted);
     g.dsuStatus = AddLabel(L"", 164, 433, 284, 36, TextStyle::Normal, true);
 
-    AddLabel(L"Conexão", 500, 69, 376, 24, TextStyle::Title);
-    AddLabel(L"Procurar por", 500, 96, 100, 30);
+    AddLabel(L"Connection", 500, 69, 376, 24, TextStyle::Title);
+    AddLabel(L"Search over", 500, 96, 100, 30);
     AddCombo(IdConnection, 612, 94, 268,
-             {L"Automática (USB, senão Bluetooth)", L"Somente USB", L"Somente Bluetooth"},
+             {L"Automatic (USB, else Bluetooth)", L"USB only", L"Bluetooth only"},
              std::min(static_cast<int>(s.connection), 2));
-    AddToggle(L"Lembrar este PC (desfaz o vínculo com o console)", IdRegisterHost, 128, s.registerHost);
+    AddToggle(L"Remember this PC (unpairs the console)", IdRegisterHost, 128, s.registerHost);
 
-    AddLabel(L"Controles", 500, 185, 376, 24, TextStyle::Title);
-    AddToggle(L"Criar controle Xbox 360 virtual", IdXbox, 210, s.xboxEnabled);
-    AddToggle(L"Usar as letras impressas (A é A, B é B)", IdLetters, 244, s.mapping.matchLetters);
+    AddLabel(L"Controls", 500, 185, 376, 24, TextStyle::Title);
+    AddToggle(L"Create a virtual Xbox 360 controller", IdXbox, 210, s.xboxEnabled);
+    AddToggle(L"Use the printed letters (A is A, B is B)", IdLetters, 244, s.mapping.matchLetters);
     std::vector<const wchar_t*> targets;
     for (const ExtraButtonTarget& t : ExtraButtonTargets()) {
         targets.push_back(t.label);
@@ -494,25 +494,25 @@ void CreateControls() {
     extra(L"GL", IdGL, 500, 278, s.mapping.gl);
     extra(L"GR", IdGR, 698, 278, s.mapping.gr);
     extra(L"C", IdC, 500, 312, s.mapping.c);
-    extra(L"Captura", IdCapture, 698, 312, s.mapping.capture);
-    g.deadzoneText = AddSlider(L"Zona morta", IdDeadzone, 346, 30,
+    extra(L"Capture", IdCapture, 698, 312, s.mapping.capture);
+    g.deadzoneText = AddSlider(L"Deadzone", IdDeadzone, 346, 30,
                                static_cast<int>(std::lround(s.mapping.deadzone * 100)));
 
-    AddLabel(L"Vibração", 500, 403, 376, 24, TextStyle::Title);
-    g.rumbleText = AddSlider(L"Intensidade", IdRumble, 428, 100, static_cast<int>(std::lround(s.rumble * 100)));
+    AddLabel(L"Rumble", 500, 403, 376, 24, TextStyle::Title);
+    g.rumbleText = AddSlider(L"Strength", IdRumble, 428, 100, static_cast<int>(std::lround(s.rumble * 100)));
 
-    AddLabel(L"Giroscópio", 500, 483, 376, 24, TextStyle::Title);
-    AddToggle(L"Enviar movimento para emuladores (DSU)", IdDsu, 508, s.dsuEnabled);
-    g.gyroText = AddLabel(L"Para calibrar, apoie o controle numa mesa e clique em Calibrar.", 500, 543, 376,
+    AddLabel(L"Gyro", 500, 483, 376, 24, TextStyle::Title);
+    AddToggle(L"Send motion to emulators (DSU)", IdDsu, 508, s.dsuEnabled);
+    g.gyroText = AddLabel(L"To calibrate, rest the controller on a table and click Calibrate.", 500, 543, 376,
                           38, TextStyle::Muted);
 
     const auto action = [](const wchar_t* label, int id, int index) {
         return Add(L"BUTTON", label, WS_TABSTOP, id, 34 + index * 84, 491, 84, 90);
     };
-    action(L"Vibrar", IdRumbleTest, 0);
-    action(L"Calibrar", IdGyro, 1);
+    action(L"Rumble", IdRumbleTest, 0);
+    action(L"Calibrate", IdGyro, 1);
     g.themeButton = action(ThemeLabel(), IdTheme, 2);
-    action(L"Registro", IdLog, 3);
+    action(L"Log", IdLog, 3);
     g.connect = action(ConnectLabel(), IdConnect, 4);
 }
 
@@ -529,7 +529,7 @@ void PaintWindow(HDC dc, const RECT& rc) {
                               static_cast<float>(c.right - c.left), static_cast<float>(c.bottom - c.top));
                 const float radius = i == kActionsCard ? 28.0f : 18.0f;
                 FillRound(gr, r, radius, p.card);
-                if (p.highContrast) { // sem isso os cartões sumiriam no fundo
+                if (p.highContrast) { // otherwise the cards would vanish into the background
                     Gdiplus::Pen pen(ToColor(p.line), 1);
                     gr.DrawRectangle(&pen, r);
                 }
@@ -553,7 +553,7 @@ void UpdateSliderTexts() {
 Settings EngineSettings() {
     Settings s = g.settings;
     if (g.simulate) {
-        s.connection = Connection::Simulated; // nunca vai para o .ini
+        s.connection = Connection::Simulated; // never goes to the .ini
     }
     return s;
 }
@@ -564,7 +564,7 @@ void Commit() {
     UpdateSliderTexts();
 }
 
-// ---- Desenho do controle ----
+// ---- Controller drawing ----
 
 struct Painter {
     Graphics& graphics;
@@ -620,7 +620,7 @@ struct Painter {
         Text(value, {kLeft + kWidth, y, 60, 14}, p.ink, Gdiplus::StringAlignmentFar);
     }
 
-    void Draw() const { // cartão de 440x318
+    void Draw() const { // 440x318 card
         FillRound(graphics, {0, 0, 440, 318}, 20, p.card);
         if (ring && (s.connected || p.highContrast)) {
             DrawRing(graphics, {-3.75f, -3.75f, 447.5f, 325.5f}, 23.75f, 3, p);
@@ -648,15 +648,15 @@ struct Painter {
         Pill(L"GL", BtnGL, 44, 180, 44, 22);
         Pill(L"GR", BtnGR, 352, 180, 44, 22);
         if (!s.connected) {
-            Text(L"Nenhum controle conectado", {0, 252, 440, 40}, p.muted);
+            Text(L"No controller connected", {0, 252, 440, 40}, p.muted);
         } else if (!s.pad.hasMotion) {
-            Text(s.note.empty() ? L"O controle ainda não enviou dados de movimento" : s.note.c_str(),
+            Text(s.note.empty() ? L"The controller has not sent motion data yet" : s.note.c_str(),
                  {0, 252, 440, 40}, p.ink);
         } else {
             const DsuMotion m = ToDsuMotion(s.pad);
-            MotionBar(L"Subir/descer", m.pitch, 240);
-            MotionBar(L"Virar", m.yaw, 264);
-            MotionBar(L"Inclinar", m.roll, 288);
+            MotionBar(L"Pitch", m.pitch, 240);
+            MotionBar(L"Yaw", m.yaw, 264);
+            MotionBar(L"Roll", m.roll, 288);
         }
     }
 };
@@ -675,7 +675,7 @@ LRESULT CALLBACK PanelProc(HWND window, UINT message, WPARAM w, LPARAM l) {
                 graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
                 const float scale = rc.right / 452.0f;
                 graphics.ScaleTransform(scale, scale);
-                graphics.TranslateTransform(6, 6); // folga para o anel
+                graphics.TranslateTransform(6, 6); // room for the ring
                 Gdiplus::Font font(L"Segoe UI", 11, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
                 Painter{graphics, g.snapshot, g.palette, font, ps.rcPaint.left == 0}.Draw();
             });
@@ -686,7 +686,7 @@ LRESULT CALLBACK PanelProc(HWND window, UINT message, WPARAM w, LPARAM l) {
     return DefWindowProcW(window, message, w, l);
 }
 
-// ---- Janela ----
+// ---- Window ----
 
 void Refresh() {
     const bool wasConnected = g.snapshot.connected;
@@ -698,45 +698,45 @@ void Refresh() {
     case GyroCalibration::Done:
         g.settings.gyroBias = bias;
         Commit();
-        SetTextIfChanged(g.gyroText, L"Giroscópio calibrado.");
+        SetTextIfChanged(g.gyroText, L"Gyro calibrated.");
         break;
     case GyroCalibration::Moved:
         SetTextIfChanged(g.gyroText, s.connected
-                                         ? L"O controle se moveu. Apoie-o e tente de novo."
-                                         : L"Conecte o controle antes de calibrar.");
+                                         ? L"The controller moved. Rest it and try again."
+                                         : L"Connect the controller before calibrating.");
         break;
     default:
         break;
     }
 
     if (!IsWindowVisible(g.window)) {
-        return; // na bandeja não há o que desenhar
+        return; // nothing to draw while in the tray
     }
     SetTextIfChanged(g.status, s.status);
     SetTextIfChanged(g.connect, ConnectLabel());
     std::wstring detail;
     if (g.saveFailed) {
-        detail = L"Não foi possível salvar as configurações nesta pasta.";
+        detail = L"Could not save the settings in this folder.";
     } else if (s.connected) {
-        detail = std::to_wstring(std::lround(s.reportsPerSecond)) + L" leituras/s  ·  analógicos: " +
-                 (s.factoryCalibration ? L"calibração do controle" : L"calibração padrão");
+        detail = std::to_wstring(std::lround(s.reportsPerSecond)) + L" reports/s  ·  sticks: " +
+                 (s.factoryCalibration ? L"factory calibration" : L"default calibration");
         if (s.pad.batteryLevel >= 0) {
-            detail += L"  ·  bateria " + std::to_wstring(s.pad.batteryLevel) + L"/9";
+            detail += L"  ·  battery " + std::to_wstring(s.pad.batteryLevel) + L"/9";
         }
     }
     SetTextIfChanged(g.detail, detail);
-    SetTextIfChanged(g.xboxStatus, !g.settings.xboxEnabled ? L"Desligado"
+    SetTextIfChanged(g.xboxStatus, !g.settings.xboxEnabled ? L"Off"
                                    : s.connected           ? s.xboxStatus
-                                   : g.engine.IsPaused()   ? L"Removido"
-                                                           : L"Aguardando o controle");
+                                   : g.engine.IsPaused()   ? L"Removed"
+                                                           : L"Waiting for the controller");
     SetTextIfChanged(g.dsuStatus,
-                     s.dsuReady ? s.dsuStatus + (s.dsuClients ? L"  ·  conectado"
-                                                              : L"  ·  nenhum conectado")
+                     s.dsuReady ? s.dsuStatus + (s.dsuClients ? L"  ·  connected"
+                                                              : L"  ·  none connected")
                                 : s.dsuStatus);
     if (s.connected != wasConnected) {
         InvalidateRect(g.panel, nullptr, FALSE);
     } else if (s.connected) {
-        // Só o miolo: o anel não muda e é a parte mais cara de desenhar.
+        // Only the inside: the ring does not change and is the most expensive part to draw.
         RECT inner;
         GetClientRect(g.panel, &inner);
         InflateRect(&inner, -Scale(12), -Scale(12));
@@ -760,7 +760,7 @@ void HideToTray() {
     data.uCallbackMessage = kTrayMessage;
     data.hIcon = LoadIconW(g.instance, MAKEINTRESOURCEW(kAppIcon));
     wcscpy_s(data.szTip, kTitle);
-    // Sem o ícone a janela ficaria inalcançável; nesse caso, só minimiza.
+    // Without the icon the window would be unreachable; in that case, just minimize.
     if (Shell_NotifyIconW(NIM_ADD, &data)) {
         g.inTray = true;
         ShowWindow(g.window, SW_HIDE);
@@ -791,10 +791,10 @@ void OnCommand(int id, int code) {
     case IdRegisterHost:
         if (checked() &&
             MessageBoxW(g.window,
-                        L"Na próxima conexão por Bluetooth com SYNC, o controle vai gravar este PC "
-                        L"como dono. Seu Switch 2 deixará de reconhecê-lo até você pareá-lo de novo "
-                        L"no console.\n\nA vantagem é reconectar sem segurar SYNC toda vez. Este "
-                        L"recurso é experimental.\n\nAtivar?",
+                        L"On the next Bluetooth connection with SYNC, the controller will save this PC "
+                        L"as its owner. Your Switch 2 will stop recognizing it until you pair it with "
+                        L"the console again.\n\nThe benefit is reconnecting without holding SYNC every "
+                        L"time. This feature is experimental.\n\nTurn it on?",
                         kTitle, MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) {
             Button_SetCheck(control, BST_UNCHECKED);
             break;
@@ -845,7 +845,7 @@ void OnCommand(int id, int code) {
         g.engine.TestRumble();
         break;
     case IdGyro:
-        SetTextIfChanged(g.gyroText, L"Calibrando… não mexa no controle.");
+        SetTextIfChanged(g.gyroText, L"Calibrating… do not move the controller.");
         g.engine.StartGyroCalibration();
         break;
     case IdLog:
@@ -864,7 +864,7 @@ void OnCommand(int id, int code) {
 LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM w, LPARAM l) {
     static const UINT taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
     if (message == taskbarCreated && g.inTray) {
-        HideToTray(); // o Explorer reiniciou e perdeu o ícone
+        HideToTray(); // Explorer restarted and lost the icon
         return 0;
     }
     switch (message) {
@@ -899,7 +899,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM w, LPARAM l) {
         return TRUE;
     case WM_CTLCOLORLISTBOX:
         return reinterpret_cast<LRESULT>(g.cardBrush);
-    case WM_SETTINGCHANGE: // inclui a troca entre claro e escuro no Windows
+    case WM_SETTINGCHANGE: // includes switching between light and dark in Windows
     case WM_SYSCOLORCHANGE:
         ApplyTheme();
         break;
@@ -933,9 +933,9 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM w, LPARAM l) {
             Restore();
         } else if (l == WM_RBUTTONUP) {
             HMENU menu = CreatePopupMenu();
-            AppendMenuW(menu, MF_STRING, IdTrayOpen, L"Abrir");
+            AppendMenuW(menu, MF_STRING, IdTrayOpen, L"Open");
             AppendMenuW(menu, MF_STRING, IdConnect, ConnectLabel());
-            AppendMenuW(menu, MF_STRING, IdTrayExit, L"Sair");
+            AppendMenuW(menu, MF_STRING, IdTrayExit, L"Exit");
             POINT p;
             GetCursorPos(&p);
             SetForegroundWindow(window);
@@ -961,8 +961,9 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM w, LPARAM l) {
     return DefWindowProcW(window, message, w, l);
 }
 
-// Caminho sem extensão do .ini e do .log. Ficam ao lado do executável, para a versão portátil levar
-// tudo junto; em pasta protegida, como Arquivos de Programas, vão para o perfil do usuário.
+// Path of the .ini and .log, without extension. They sit next to the executable, so the
+// portable version carries everything along; in a protected folder like Program Files, they go to
+// the user profile.
 std::wstring DataPath() {
     wchar_t module[MAX_PATH];
     GetModuleFileNameW(nullptr, module, MAX_PATH);
@@ -990,7 +991,7 @@ std::wstring DataPath() {
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show) {
     g.simulate = wcsstr(commandLine, L"--simulate") != nullptr;
     HANDLE single = CreateMutexW(nullptr, TRUE, L"Pro2PC.SingleInstance");
-    if (GetLastError() == ERROR_ALREADY_EXISTS && !g.simulate) { // a simulação é só para testes
+    if (GetLastError() == ERROR_ALREADY_EXISTS && !g.simulate) { // simulation is only for tests
         if (HWND other = FindWindowW(kWindowClass, nullptr)) {
             SetForegroundWindow(other);
             PostMessageW(other, WM_COMMAND, IdTrayOpen, 0);

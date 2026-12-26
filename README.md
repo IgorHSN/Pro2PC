@@ -1,82 +1,82 @@
 # Pro2PC
 
-Faz o Nintendo Switch 2 Pro Controller (`057E:2069`) funcionar no Windows por USB ou Bluetooth.
-Os jogos veem um controle de Xbox 360 com vibração; emuladores recebem o giroscópio via DSU
-(Cemuhook).
+Makes the Nintendo Switch 2 Pro Controller (`057E:2069`) work on Windows over USB or Bluetooth.
+Games see an Xbox 360 controller with rumble; emulators get the gyro through DSU (Cemuhook).
 
-## Usar
+## Usage
 
-1. Tenha o driver [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) instalado.
-2. Baixe em [Releases](https://github.com/IgorHSN/Pro2PC/releases) uma das versões:
-   - **Instalador** (`-instalador.exe`): cria atalhos e desinstalador; pede administrador.
-   - **Portátil** (`-portable.zip`): extraia em uma pasta e abra o `Pro2PC.exe`; não
-     instala nada nem pede administrador.
-3. **Cabo:** conecte e pronto. **Bluetooth:** segure SYNC por 3 s, até as luzes correrem.
-   Não pareie pelas Configurações do Windows: o controle recusa esse tipo de pareamento.
+1. Have the [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) driver installed.
+2. Get one of the versions from [Releases](https://github.com/IgorHSN/Pro2PC/releases):
+   - **Installer** (`.exe`): creates shortcuts and an uninstaller; asks for administrator.
+   - **Portable** (`-portable.zip`): extract it to a folder and open `Pro2PC.exe`; installs nothing
+     and does not ask for administrator.
+3. **Cable:** just plug it in. **Bluetooth:** hold SYNC for 3 s, until the lights sweep.
+   Do not pair it in Windows Settings: the controller rejects that kind of pairing.
 
-**Desconectar** solta o controle e remove o Xbox virtual sem fechar o app; **Conectar** volta a
-procurar (no Bluetooth, segure SYNC de novo). O mesmo comando está no menu da bandeja.
+**Disconnect** releases the controller and removes the virtual Xbox pad without closing the app;
+**Connect** searches again (over Bluetooth, hold SYNC once more). The tray menu has the same command.
 
-**Tema** alterna entre automático (segue o Windows), claro e escuro. O anel colorido marca o controle
-conectado e, para quem navega por Tab, a opção em foco.
+**Theme** switches between automatic (follows Windows), light and dark. The colored ring marks the
+connected controller and, for those navigating with Tab, the focused option.
 
-Minimizar esconde o app na bandeja; fechar encerra e remove o Xbox virtual. As configurações ficam
-em `Pro2PC.ini`, ao lado do executável ou, se a pasta for protegida, em `%LOCALAPPDATA%\Pro2PC`.
+Minimizing hides the app in the tray; closing it quits and removes the virtual Xbox pad. Settings are
+kept in `Pro2PC.ini`, next to the executable or, if that folder is protected, in
+`%LOCALAPPDATA%\Pro2PC`.
 
-### Steam aberta
+### With Steam open
 
-No cabo, só um programa por vez pode configurar o controle, e a Steam costuma fazer isso primeiro.
-O app então entra em **modo compartilhado**: botões, analógicos e vibração funcionam, mas sem
-giroscópio nem a calibração de fábrica. Ao fechar a Steam, ele assume o modo completo sozinho.
-Para ter o modo completo com a Steam aberta, abra este app e conecte o controle **antes** dela.
+Over the cable, only one program at a time can configure the controller, and Steam usually gets there
+first. The app then enters **shared mode**: buttons, sticks and rumble work, but without the gyro or
+the factory calibration. When Steam closes, the app switches to full mode by itself. To get full mode
+with Steam open, start this app and connect the controller **before** Steam.
 
-Jogos abertos pela Steam podem receber o controle real e o virtual ao mesmo tempo. Se os comandos
-saírem dobrados, desative a Entrada Steam no jogo ou esconda o controle real com o HidHide,
-liberando o `Pro2PC.exe` nele.
+Games launched from Steam may receive both the real and the virtual controller. If inputs come out
+doubled, turn off Steam Input for the game or hide the real controller with HidHide, allowing
+`Pro2PC.exe` in it.
 
-### Giroscópio no Azahar
+### Gyro in Azahar
 
-Na configuração de movimento/toque, escolha `CemuhookUDP`, servidor `127.0.0.1`, porta `26760`,
-controle 0. Nos controles, mapeie os botões pelo Xbox 360.
+In the motion/touch settings, choose `CemuhookUDP`, server `127.0.0.1`, port `26760`, controller 0.
+In the controls, map the buttons from the Xbox 360 controller.
 
-### "Lembrar este PC no controle"
+### "Remember this PC"
 
-Desligado por padrão. Sem ele, o app não altera o vínculo com o console, mas é preciso segurar SYNC
-a cada conexão Bluetooth. Ligado, o controle grava este PC, e o Switch 2 só volta a reconhecê-lo
-depois de pareado de novo. Experimental.
+Off by default. Without it, the app does not touch the pairing with the console, but you must hold
+SYNC for every Bluetooth connection. With it on, the controller saves this PC, and the Switch 2 only
+recognizes it again after being re-paired. Experimental.
 
-## Solução de problemas
+## Troubleshooting
 
-`pro2pc-cli.exe probe` mostra o que o Windows enxerga; `pro2pc-cli.exe run` mostra os dados ao
-vivo. O registro da última execução fica em `Pro2PC.log`.
+`pro2pc-cli.exe probe` shows what Windows sees; `pro2pc-cli.exe run` shows live data. The log of the
+last run is in `Pro2PC.log`.
 
-| Sintoma | O que fazer |
+| Symptom | What to do |
 | --- | --- |
-| Interface 1 sem driver WinUSB | Troque de porta/cabo e reconecte; o Windows o instala sozinho |
-| Porta DSU em uso | Feche DS4Windows/BetterJoy ou mude `PortaDSU` no `.ini` |
-| Analógico anda sozinho | Aumente a zona morta |
-| Giroscópio deriva | Apoie o controle na mesa e clique em Calibrar |
+| Interface 1 without the WinUSB driver | Try another port/cable and reconnect; Windows installs it by itself |
+| DSU port in use | Close DS4Windows/BetterJoy or change `DsuPort` in the `.ini` |
+| Stick moves on its own | Increase the deadzone |
+| Gyro drifts | Rest the controller on a table and click Calibrate |
 
-## Compilar
+## Building
 
-`.\build.ps1` (Visual Studio ou Build Tools com C++; nada é baixado). Roda os testes e gera `dist`.
-`.\build.ps1 -Release` também gera a versão portátil e o instalador, com o
+`.\build.ps1` (Visual Studio or Build Tools with C++; nothing is downloaded). Runs the tests and
+fills `dist`. `.\build.ps1 -Release` also builds the portable version and the installer, using
 [Inno Setup 6](https://jrsoftware.org/isinfo.php).
-`py tests\cliente_independente.py build\Release\pro2pc-cli.exe` confere, sem o controle, o Xbox
-virtual, a vibração e o DSU por fora do app.
+`py tests\independent_client.py build\Release\pro2pc-cli.exe` checks the virtual Xbox pad, the rumble
+and DSU from outside the app, with no controller needed.
 
-## Limites
+## Limits
 
-- O app só lê a memória do controle; nunca envia comandos de escrita, apagamento ou firmware.
-- Sem áudio do fone, NFC ou HD Rumble completo (a vibração de Xbox é convertida).
-- ZL e ZR são digitais neste controle.
-- Um controle por vez.
+- The app only reads the controller's flash; it never sends write, erase or firmware commands.
+- No headphone audio, NFC or full HD Rumble (Xbox rumble is converted).
+- ZL and ZR are digital on this controller.
+- One controller at a time.
 
-## Fontes do protocolo
+## Protocol sources
 
 [ndeadly/switch2_controller_research](https://github.com/ndeadly/switch2_controller_research),
 [SDL](https://github.com/libsdl-org/SDL/blob/main/src/joystick/hidapi/SDL_hidapi_switch2.c) (zlib),
 [maxbruk/switch2pro-bridge](https://github.com/maxbruk/switch2pro-bridge) (MIT),
 [jony25/switch2-pro-controller-windows](https://github.com/jony25/switch2-pro-controller-windows) (MIT),
-[ViGEmClient](https://github.com/nefarius/ViGEmClient) (MIT). Projeto independente, sem relação com
-a Nintendo.
+[ViGEmClient](https://github.com/nefarius/ViGEmClient) (MIT). Independent project, not affiliated with
+Nintendo.

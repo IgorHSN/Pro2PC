@@ -1,6 +1,6 @@
-"""Confere o app por fora: lê o Xbox virtual pela XInput do Windows e o giroscópio por UDP.
+"""Checks the app from outside: reads the virtual Xbox pad through XInput and the gyro over UDP.
 
-Não usa nenhum código do app. Uso: py tests/cliente_independente.py CAMINHO_DO_pro2pc-cli.exe
+Uses none of the app's code. Usage: py tests/independent_client.py PATH_TO_pro2pc-cli.exe
 """
 import ctypes, os, socket, struct, subprocess, sys, time, zlib
 
@@ -39,7 +39,7 @@ def valid(packet):
 
 def main():
     before = set(pads())
-    log = "cliente_independente.log"
+    log = "independent_client.log"
     app = subprocess.Popen([os.path.abspath(sys.argv[1]), "run", "--simulate", "--seconds", "14", "--port",
                             str(PORT), "--log", log], stdout=subprocess.DEVNULL)
     try:
@@ -48,7 +48,7 @@ def main():
         while not new and time.time() < deadline:
             time.sleep(0.1)
             new = set(pads()) - before
-        assert new, "o Xbox virtual não apareceu na XInput"
+        assert new, "the virtual Xbox pad did not show up in XInput"
         slot = new.pop()
 
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -56,7 +56,7 @@ def main():
         server = ("127.0.0.1", PORT)
         sock.sendto(request(0x100001, struct.pack("<I4B", 1, 0, 0, 0, 0)), server)
         info = sock.recv(200)
-        assert valid(info) and info[21] == 2 and info[22] == 2, "PortInfo inválido"
+        assert valid(info) and info[21] == 2 and info[22] == 2, "invalid PortInfo"
 
         seen, lt, rt, lx, right, motion = 0, 0, 0, [], [], []
         xinput.XInputSetState(slot, ctypes.byref(Vibration(65535, 30000)))
@@ -66,7 +66,7 @@ def main():
                 sock.sendto(request(0x100002, bytes(8)), server)
                 renewed = time.time()
             packet = sock.recv(200)
-            assert len(packet) == 100 and valid(packet), "PadData inválido"
+            assert len(packet) == 100 and valid(packet), "invalid PadData"
             motion.append(struct.unpack_from("<IQ6f", packet[32:36] + packet[68:100]))
             s = pads()[slot]
             seen |= s.buttons
@@ -76,23 +76,23 @@ def main():
         xinput.XInputSetState(slot, ctypes.byref(Vibration(0, 0)))
         time.sleep(0.5)
 
-        assert seen == 0xF3FF, f"botões vistos: {seen:04X}"  # XInput não mostra o Guia
-        assert lt == 255 and rt == 255, "gatilhos"
-        assert max(lx) > 32000 and min(lx) < -32000 and min(right) > 32000, "analógicos"
+        assert seen == 0xF3FF, f"buttons seen: {seen:04X}"  # XInput does not expose Guide
+        assert lt == 255 and rt == 255, "triggers"
+        assert max(lx) > 32000 and min(lx) < -32000 and min(right) > 32000, "sticks"
         first, last = motion[0], motion[-1]
-        assert last[0] - first[0] == len(motion) - 1, "pacotes DSU perdidos"
-        assert last[1] > first[1], "tempo do movimento"
+        assert last[0] - first[0] == len(motion) - 1, "lost DSU packets"
+        assert last[1] > first[1], "motion timestamp"
         ax, ay, az, pitch, yaw, roll = last[2:]
-        assert abs(ay + 1) < 0.01 and abs(ax) + abs(az) < 0.01, "gravidade"
-        assert abs(yaw + 90) < 0.5 and abs(pitch) + abs(roll) < 0.01, "giroscópio"
+        assert abs(ay + 1) < 0.01 and abs(ax) + abs(az) < 0.01, "gravity"
+        assert abs(yaw + 90) < 0.5 and abs(pitch) + abs(roll) < 0.01, "gyro"
         text = open(log, encoding="utf-8").read()
-        assert "vibração LIGADA" in text and "vibração DESLIGADA" in text, "vibração"
-        print(f"OK: XInput slot {slot}, {len(motion) / 9:.0f} pacotes DSU/s, vibração ida e volta")
+        assert "rumble ON" in text and "rumble OFF" in text, "rumble"
+        print(f"OK: XInput slot {slot}, {len(motion) / 9:.0f} DSU packets/s, rumble round trip")
     finally:
         app.wait(timeout=20)
     time.sleep(1)
-    assert set(pads()) == before, "o Xbox virtual continuou conectado depois de sair"
-    print("OK: controle virtual removido ao sair")
+    assert set(pads()) == before, "the virtual Xbox pad stayed connected after exit"
+    print("OK: virtual controller removed on exit")
 
 
 main()

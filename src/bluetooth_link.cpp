@@ -1,5 +1,5 @@
-// Conexão sem fio. O controle usa um serviço GATT próprio, não HID, e recusa o pareamento padrão
-// do Windows: por isso tudo é feito aqui, sem passar pelas Configurações.
+// Wireless connection. The controller uses its own GATT service, not HID, and rejects the standard
+// Windows pairing, so everything is done here, without going through Settings.
 #include <winrt/Windows.Devices.Bluetooth.Advertisement.h>
 #include <winrt/Windows.Devices.Bluetooth.GenericAttributeProfile.h>
 #include <winrt/Windows.Devices.Bluetooth.h>
@@ -49,7 +49,7 @@ IBuffer ToBuffer(std::span<const uint8_t> bytes) {
     return buffer;
 }
 
-// Espera uma operação do WinRT com limite de tempo e cancelamento. Lança hresult_error.
+// Waits for a WinRT operation with a timeout and cancellation. Throws hresult_error.
 template <typename Operation>
 auto Await(const Operation& operation, std::chrono::milliseconds timeout, std::stop_token stop) {
     auto done = std::make_shared<winrt::handle>(CreateEventW(nullptr, TRUE, FALSE, nullptr));
@@ -79,7 +79,7 @@ struct ScanState {
     bool stopped = false;
 };
 
-// Compartilhado com os callbacks do WinRT, que podem disparar durante o encerramento.
+// Shared with the WinRT callbacks, which may still fire during shutdown.
 struct SessionState {
     std::mutex reportMutex;
     bool alive = true;
@@ -157,13 +157,13 @@ public:
             if (block) {
                 ApplyCalibrationBlock(calibration, address, *block);
             } else {
-                Log(L"Bluetooth: sem resposta ao ler a calibração.");
+                Log(L"Bluetooth: no reply while reading the calibration.");
             }
         }
         for (const Command& c : InitSequence(Bus::Bluetooth)) {
             if (Exchange(BuildCommand(Bus::Bluetooth, c.command, c.subcommand, c.data)).empty()) {
                 wchar_t line[80];
-                swprintf_s(line, L"Bluetooth: comando %02X/%02X sem resposta.", c.command,
+                swprintf_s(line, L"Bluetooth: no reply to command %02X/%02X.", c.command,
                            c.subcommand);
                 Log(line);
             }
@@ -175,7 +175,7 @@ public:
         inputToken_ = Subscribe(input_, [state = state_, this](std::vector<uint8_t> bytes) {
             std::lock_guard lock(state->reportMutex);
             const auto report = ParseInput05(bytes);
-            if (report && state->alive) { // depois de Close(), "this" pode não existir mais
+            if (report && state->alive) { // after Close(), "this" may no longer exist
                 state->lastReport = Clock::now();
                 events_.report(*report);
             }
@@ -187,7 +187,7 @@ public:
             std::this_thread::sleep_for(50ms);
             std::lock_guard lock(state_->reportMutex);
             if (Clock::now() - state_->lastReport > 5s) {
-                Log(L"Bluetooth: 5 s sem dados; encerrando a sessão.");
+                Log(L"Bluetooth: no data for 5 s; ending the session.");
                 break;
             }
         }
@@ -211,7 +211,7 @@ private:
             }
         }
         if (!service) {
-            Log(L"Bluetooth: serviço do controle não encontrado, status " +
+            Log(L"Bluetooth: controller service not found, status " +
                 std::to_wstring(static_cast<int>(status)));
             throw winrt::hresult_error(HRESULT_FROM_WIN32(ERROR_DEVICE_NOT_CONNECTED));
         }
@@ -231,20 +231,20 @@ private:
             }
         }
         if (!input_ || !rumble_ || !command_ || !reply_) {
-            Log(L"Bluetooth: faltam características esperadas no controle.");
+            Log(L"Bluetooth: expected characteristics are missing on the controller.");
             throw winrt::hresult_error(E_NOINTERFACE);
         }
     }
 
     void RequestFastConnection() {
-        // Só no Windows 11. Sem isso o intervalo padrão deixa a resposta visivelmente lenta.
+        // Windows 11 only. Without it, the default interval makes input visibly laggy.
         if (!winrt::Windows::Foundation::Metadata::ApiInformation::IsMethodPresent(
                 L"Windows.Devices.Bluetooth.BluetoothLEDevice",
                 L"RequestPreferredConnectionParameters")) {
-            Log(L"Bluetooth: este Windows não permite pedir baixa latência.");
+            Log(L"Bluetooth: this Windows version cannot request low latency.");
             return;
         }
-        // O pedido vale enquanto o objeto retornado existir.
+        // The request lasts as long as the returned object exists.
         parameters_ = device_.RequestPreferredConnectionParameters(
             BluetoothLEPreferredConnectionParameters::ThroughputOptimized());
     }
@@ -302,7 +302,7 @@ private:
             return out;
         };
 
-        events_.status(L"Registrando este PC no controle…");
+        events_.status(L"Saving this PC to the controller…");
         const Key hostKey = randomKey();
         const Key challenge = randomKey();
         const bool addressed =
@@ -313,14 +313,14 @@ private:
         const auto expected =
             deviceKey ? PairingResponse(hostKey, *deviceKey, challenge) : std::nullopt;
         if (!answer || !expected || *answer != *expected) {
-            // Sem o comando final o controle não grava nada: o vínculo anterior continua valendo.
-            Log(L"Bluetooth: registro não confirmado; nada foi gravado no controle.");
+            // Without the final command nothing is saved: the previous bond still holds.
+            Log(L"Bluetooth: registration not confirmed; nothing was saved to the controller.");
             return;
         }
         const uint8_t finish[1] = {0x00};
         const bool saved = !Exchange(BuildCommand(Bus::Bluetooth, 0x15, 0x03, finish)).empty();
-        Log(saved ? L"Bluetooth: este PC foi registrado no controle."
-                  : L"Bluetooth: o controle não confirmou a gravação do registro.");
+        Log(saved ? L"Bluetooth: this PC was saved to the controller."
+                  : L"Bluetooth: the controller did not confirm saving the registration.");
     }
 
     void Close() {
@@ -342,7 +342,7 @@ private:
             if (parameters_) {
                 parameters_.Close();
             }
-            // O Windows só derruba a ligação quando serviço, sessão e dispositivo são fechados.
+            // Windows only drops the link once the service, session and device are all closed.
             if (service_) {
                 service_.Close();
             }
@@ -354,7 +354,7 @@ private:
                 device_.Close();
             }
         } catch (const winrt::hresult_error& e) {
-            Log(L"Bluetooth: erro ao encerrar: " + std::wstring(e.message()));
+            Log(L"Bluetooth: error while closing: " + std::wstring(e.message()));
         }
     }
 
@@ -402,7 +402,7 @@ std::optional<Candidate> Scan(std::stop_token stop, const SessionEvents& events,
         state->changed.notify_all();
     });
 
-    events.status(L"Procurando… Segure o botão SYNC do controle por 3 s, até as luzes correrem.");
+    events.status(L"Searching… Hold SYNC on the controller for 3 s, until the lights sweep.");
     watcher.Start();
     std::optional<Candidate> found;
     {
@@ -413,8 +413,8 @@ std::optional<Candidate> Scan(std::stop_token stop, const SessionEvents& events,
             state->changed.wait_for(lock, 250ms);
             if (state->callingOtherHost && !warned && !state->found) {
                 warned = true;
-                events.status(L"O controle está chamando o console. Segure SYNC por 3 s, até as "
-                              L"luzes correrem.");
+                events.status(L"The controller is calling the console. Hold SYNC for 3 s, until the "
+                              L"lights sweep.");
             }
         }
         found = state->found;
@@ -430,12 +430,12 @@ SessionEnd RunBluetoothSession(std::stop_token stop, const SessionEvents& events
     try {
         const auto adapter = Await(BluetoothAdapter::GetDefaultAsync(), 5s, stop);
         if (!adapter || !adapter.IsLowEnergySupported()) {
-            events.status(L"Este PC não tem Bluetooth LE disponível. Use o cabo USB.");
+            events.status(L"Bluetooth LE is not available on this PC. Use the USB cable.");
             return SessionEnd::Failed;
         }
         const auto radio = Await(adapter.GetRadioAsync(), 5s, stop);
         if (radio && radio.State() != winrt::Windows::Devices::Radios::RadioState::On) {
-            events.status(L"O Bluetooth do PC está desligado. Ligue-o ou use o cabo USB.");
+            events.status(L"Bluetooth is off on this PC. Turn it on or use the USB cable.");
             return SessionEnd::Failed;
         }
 
@@ -443,7 +443,7 @@ SessionEnd RunBluetoothSession(std::stop_token stop, const SessionEvents& events
         if (!candidate) {
             return SessionEnd::NotFound;
         }
-        events.status(L"Controle encontrado. Conectando por Bluetooth…");
+        events.status(L"Controller found. Connecting over Bluetooth…");
         Session session(stop, events);
         session.Open(*candidate, options.registerHost, adapter.BluetoothAddress());
         session.WaitUntilEnd();
@@ -451,7 +451,7 @@ SessionEnd RunBluetoothSession(std::stop_token stop, const SessionEvents& events
     } catch (const winrt::hresult_error& e) {
         if (!stop.stop_requested()) {
             Log(L"Bluetooth: " + std::wstring(e.message()));
-            events.status(L"A conexão Bluetooth falhou. Segure SYNC de novo, até as luzes correrem.");
+            events.status(L"The Bluetooth connection failed. Hold SYNC again until the lights sweep.");
         }
         return SessionEnd::Failed;
     }
@@ -461,17 +461,17 @@ std::wstring DescribeBluetooth() {
     try {
         const auto adapter = Await(BluetoothAdapter::GetDefaultAsync(), 5s, {});
         if (!adapter) {
-            return L"Bluetooth: nenhum adaptador.";
+            return L"Bluetooth: no adapter.";
         }
         const auto radio = Await(adapter.GetRadioAsync(), 5s, {});
         std::wstring text = L"Bluetooth: LE ";
-        text += adapter.IsLowEnergySupported() ? L"suportado" : L"NÃO suportado";
+        text += adapter.IsLowEnergySupported() ? L"supported" : L"NOT supported";
         text += radio && radio.State() == winrt::Windows::Devices::Radios::RadioState::On
-                    ? L", rádio ligado"
-                    : L", rádio DESLIGADO";
+                    ? L", radio on"
+                    : L", radio OFF";
         return text;
     } catch (const winrt::hresult_error& e) {
-        return L"Bluetooth: erro ao consultar: " + std::wstring(e.message());
+        return L"Bluetooth: query error: " + std::wstring(e.message());
     }
 }
 

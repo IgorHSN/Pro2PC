@@ -1,4 +1,4 @@
-// Conversão do estado do controle para Xbox 360 (XInput) e para o protocolo DSU (Cemuhook).
+// Converts the controller state to Xbox 360 (XInput) and to the DSU (Cemuhook) protocol.
 #pragma once
 
 #include <array>
@@ -11,7 +11,7 @@
 
 namespace s2 {
 
-// Layout idêntico a XUSB_REPORT / XINPUT_GAMEPAD.
+// Same layout as XUSB_REPORT / XINPUT_GAMEPAD.
 struct XboxReport {
     uint16_t buttons = 0;
     uint8_t leftTrigger = 0, rightTrigger = 0;
@@ -42,20 +42,20 @@ struct ExtraButtonTarget {
     const wchar_t* label;
     uint16_t mask;
 };
-// Opções para os botões que o Xbox não tem (GL, GR, C e Captura). A posição é o valor salvo.
+// Targets for the buttons Xbox lacks (GL, GR, C and Capture). The index is the saved value.
 std::span<const ExtraButtonTarget> ExtraButtonTargets();
 
 struct MappingOptions {
     float deadzone = 0.05f;
-    bool matchLetters = false; // falso: por posição (B de baixo vira A); verdadeiro: A vira A
-    int gl = 0, gr = 0, c = 0, capture = 0; // índices de ExtraButtonTargets()
+    bool matchLetters = false; // false: by position (bottom B becomes A); true: A becomes A
+    int gl = 0, gr = 0, c = 0, capture = 0; // indexes into ExtraButtonTargets()
 };
 
 struct Gamepad {
     uint32_t buttons = 0;
     StickValue left, right;
     bool hasMotion = false;
-    Vec3 accelG, gyroDps; // eixos do controle, já sem o desvio
+    Vec3 accelG, gyroDps; // controller axes, bias already removed
     uint16_t batteryMv = 0;
     int batteryLevel = -1;
     bool charging = false;
@@ -67,9 +67,9 @@ XboxReport ToXbox(const Gamepad& pad, const MappingOptions& options);
 
 struct DsuMotion {
     Vec3 accel; // g
-    float pitch = 0, yaw = 0, roll = 0; // graus/s
+    float pitch = 0, yaw = 0, roll = 0; // degrees/s
 };
-// Convenção de sinais conferida com o leitor DSU do Dolphin e do Azahar: parado sobre a mesa,
+// Sign convention checked against the DSU readers in Dolphin and Azahar: resting on a table,
 // accel.y = -1.
 DsuMotion ToDsuMotion(const Gamepad& pad);
 
@@ -85,7 +85,7 @@ struct DsuRequest {
     uint32_t type = 0;
     std::vector<uint8_t> body;
 };
-// Confere marca, versão, tamanho e CRC.
+// Checks the magic, version, length and CRC.
 bool ParseDsuRequest(std::span<const uint8_t> packet, DsuRequest& request);
 std::vector<uint8_t> BuildDsuVersion(uint32_t serverId);
 std::vector<uint8_t> BuildDsuPortInfo(uint32_t serverId, uint8_t slot, const DsuPadInfo& info);

@@ -14,11 +14,11 @@ public:
     Bus GetBus() const override { return Bus::Usb; }
 
     bool WriteRumble(std::span<const uint8_t> report) override {
-        // Bytes 3..6 carregam as amplitudes; tudo zerado significa motores parados.
+        // Bytes 3..6 carry the amplitudes; all zero means motors stopped.
         const bool active = (report[3] & 0xFC) || (report[4] & 0x0F) || report[6];
         if (active != active_) {
             active_ = active;
-            Log(active ? L"Simulação: vibração LIGADA" : L"Simulação: vibração DESLIGADA");
+            Log(active ? L"Simulation: rumble ON" : L"Simulation: rumble OFF");
         }
         return true;
     }
@@ -43,7 +43,7 @@ void PutI16(uint8_t* out, float value) {
 SessionEnd RunSimulatedSession(std::stop_token stop, const SessionEvents& events) {
     SimulatedLink link;
     events.connected(link, Calibration{});
-    // Um botão por vez, na ordem dos bits do relatório.
+    // One button at a time, in report bit order.
     constexpr uint32_t buttons[] = {BtnB, BtnA, BtnY, BtnX, BtnL, BtnR, BtnZL, BtnZR, BtnMinus,
                                     BtnPlus, BtnLStick, BtnRStick, BtnUp, BtnDown, BtnLeft,
                                     BtnRight, BtnGL, BtnGR, BtnC, BtnCapture};
@@ -55,13 +55,13 @@ SessionEnd RunSimulatedSession(std::stop_token stop, const SessionEvents& events
         std::memcpy(report, &n, 4);
         const uint32_t pressed = buttons[(n / 20) % std::size(buttons)];
         std::memcpy(report + 4, &pressed, 4);
-        // Esquerdo gira; direito fica fixo à direita.
+        // Left stick spins; right stick is held to the right.
         Pack12(report + 10, static_cast<uint16_t>(2048 + 1600 * std::cos(t)),
                static_cast<uint16_t>(2048 + 1600 * std::sin(t)));
         Pack12(report + 13, 2048 + 1600, 2048);
         const uint32_t micros = (n + 1) * 4000;
         std::memcpy(report + 0x2A, &micros, 4);
-        // Parado sobre a mesa, girando 90 graus/s para a esquerda (+Z do controle).
+        // Resting on a table, spinning 90 degrees/s to the left (controller +Z).
         PutI16(report + 0x34, 32767.0f / 8.0f);
         PutI16(report + 0x3A, 90.0f * 32767.0f / 2000.0f);
         events.report(*ParseInput05(report));

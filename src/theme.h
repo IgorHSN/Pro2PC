@@ -1,4 +1,4 @@
-// Cores e formas da interface.
+// Colors and shapes of the interface.
 #pragma once
 
 #include <windows.h>
@@ -23,7 +23,7 @@ struct Palette {
     bool highContrast;
 };
 
-// Em Auto segue o Windows. O alto contraste do sistema sempre tem prioridade.
+// Auto follows Windows. The system high contrast always takes precedence.
 Palette ResolvePalette(ThemeMode mode);
 void ApplyTitleBar(HWND window, const Palette& palette);
 
@@ -32,7 +32,7 @@ inline Gdiplus::Color ToColor(COLORREF c) {
 }
 
 void FillRound(Gdiplus::Graphics& g, Gdiplus::RectF r, float radius, COLORREF color);
-// Anel multicolorido do item em destaque; em alto contraste usa uma cor só.
+// Multicolored ring of the highlighted item; high contrast uses a single color.
 void DrawRing(Gdiplus::Graphics& g, Gdiplus::RectF r, float radius, float width,
               const Palette& palette);
 

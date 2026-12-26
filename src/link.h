@@ -1,4 +1,4 @@
-// Contrato comum entre as conexões (USB, Bluetooth, simulada) e o motor.
+// Contract shared by the connections (USB, Bluetooth, simulated) and the engine.
 #pragma once
 
 #include <cstdint>
@@ -11,13 +11,13 @@
 
 namespace s2 {
 
-// Canal de saída de uma sessão ativa. Válido entre connected() e disconnected().
+// Output channel of an active session. Valid between connected() and disconnected().
 class Link {
 public:
     virtual ~Link() = default;
     virtual Bus GetBus() const = 0;
     virtual bool WriteRumble(std::span<const uint8_t> report) = 0;
-    // Limitação da sessão que o usuário precisa conhecer; vazio quando não há.
+    // Session limitation the user should know about; empty when there is none.
     virtual std::wstring Note() const { return {}; }
 };
 
@@ -25,7 +25,7 @@ struct SessionEvents {
     std::function<void(const std::wstring&)> status;
     std::function<void(Link&, const Calibration&)> connected;
     std::function<void(const InputReport&)> report;
-    std::function<void()> disconnected; // sempre chamado antes de o Link ser destruído
+    std::function<void()> disconnected; // always called before the Link is destroyed
 };
 
 enum class SessionEnd { NotFound, Failed, Disconnected };
@@ -34,16 +34,16 @@ bool IsUsbControllerPresent();
 SessionEnd RunUsbSession(std::stop_token stop, const SessionEvents& events);
 
 struct BluetoothOptions {
-    bool registerHost = false; // grava este PC no controle (substitui um vínculo existente)
-    std::function<bool()> keepScanning; // falso interrompe a busca
+    bool registerHost = false; // saves this PC to the controller (replaces an existing bond)
+    std::function<bool()> keepScanning; // false stops the search
 };
 SessionEnd RunBluetoothSession(std::stop_token stop, const SessionEvents& events,
                                const BluetoothOptions& options);
 
-// Gera relatórios sintéticos pelo mesmo caminho dos reais; serve para testar sem o controle.
+// Generates synthetic reports through the same path as real ones, to test without the controller.
 SessionEnd RunSimulatedSession(std::stop_token stop, const SessionEvents& events);
 
-// Diagnóstico em texto do que o Windows enxerga. Não altera nada.
+// Text diagnostic of what Windows sees. Changes nothing.
 std::wstring DescribeUsb();
 std::wstring DescribeBluetooth();
 

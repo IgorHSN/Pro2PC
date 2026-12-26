@@ -1,4 +1,4 @@
-// Liga tudo: conexão -> interpretação -> Xbox 360 / DSU, e a vibração no caminho inverso.
+// Ties everything together: connection -> parsing -> Xbox 360 / DSU, and rumble the other way.
 #pragma once
 
 #include <atomic>
@@ -20,8 +20,8 @@ struct Settings {
     bool dsuEnabled = true;
     uint16_t dsuPort = 26760;
     bool registerHost = false;
-    int theme = 0; // ThemeMode; só a interface usa
-    Vec3 gyroBias; // ajuste feito pelo usuário, somado ao de fábrica
+    int theme = 0; // ThemeMode; only the UI uses it
+    Vec3 gyroBias; // the user's adjustment, added to the factory one
 };
 
 Settings LoadSettings(const std::wstring& path);
@@ -31,7 +31,7 @@ struct Snapshot {
     bool connected = false;
     Bus bus = Bus::Usb;
     std::wstring status;
-    std::wstring note; // limitação da sessão atual, se houver
+    std::wstring note; // limitation of the current session, if any
     std::wstring xboxStatus;
     std::wstring dsuStatus;
     bool xboxReady = false;
@@ -54,17 +54,17 @@ public:
 
     void Start(const Settings& settings);
     void Stop();
-    // Solta o controle e remove o Xbox virtual, sem fechar o app. Fica assim até Resume().
+    // Releases the controller and removes the virtual pad, app still open, until Resume().
     void Pause();
     void Resume();
     bool IsPaused() const;
-    // Vale na hora, exceto o tipo de conexão, que reinicia a sessão.
+    // Takes effect immediately, except the connection type, which restarts the session.
     void Apply(const Settings& settings);
     Snapshot GetSnapshot() const;
 
     void TestRumble();
-    void StartGyroCalibration(); // exige o controle parado por 2 s
-    // Quando devolve Done, bias traz o novo ajuste; o estado volta a Idle depois de lido.
+    void StartGyroCalibration(); // the controller must stay still for 2 s
+    // When it returns Done, bias holds the new adjustment; the state goes back to Idle once read.
     GyroCalibration PollGyroCalibration(Vec3& bias);
 
 private:

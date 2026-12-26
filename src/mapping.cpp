@@ -8,14 +8,14 @@ namespace s2 {
 namespace {
 
 constexpr ExtraButtonTarget kTargets[] = {
-    {L"Nada", 0},          {L"A", XbA},
+    {L"None", 0},          {L"A", XbA},
     {L"B", XbB},           {L"X", XbX},
     {L"Y", XbY},           {L"LB", XbLB},
-    {L"RB", XbRB},         {L"L3 (analógico esq.)", XbLStick},
-    {L"R3 (analógico dir.)", XbRStick}, {L"Back", XbBack},
-    {L"Start", XbStart},   {L"Guia (Xbox)", XbGuide},
-    {L"Direcional cima", XbUp}, {L"Direcional baixo", XbDown},
-    {L"Direcional esquerda", XbLeft}, {L"Direcional direita", XbRight},
+    {L"RB", XbRB},         {L"L3 (left stick)", XbLStick},
+    {L"R3 (right stick)", XbRStick}, {L"Back", XbBack},
+    {L"Start", XbStart},   {L"Guide (Xbox)", XbGuide},
+    {L"D-pad up", XbUp}, {L"D-pad down", XbDown},
+    {L"D-pad left", XbLeft}, {L"D-pad right", XbRight},
 };
 
 uint16_t ExtraMask(int index) {
@@ -41,7 +41,7 @@ public:
     std::vector<uint8_t> bytes;
 
 private:
-    void Raw(const void* data, size_t size) { // Windows é sempre little-endian, como o protocolo
+    void Raw(const void* data, size_t size) { // Windows is always little-endian, like the protocol
         const auto* p = static_cast<const uint8_t*>(data);
         bytes.insert(bytes.end(), p, p + size);
     }
@@ -55,8 +55,8 @@ Writer BeginDsu(uint32_t serverId, uint32_t type) {
         w.U8(static_cast<uint8_t>(c));
     }
     w.U16(1001);
-    w.U16(0); // tamanho, preenchido no fim
-    w.U32(0); // CRC, preenchido no fim
+    w.U16(0); // length, filled in at the end
+    w.U32(0); // CRC, filled in at the end
     w.U32(serverId);
     w.U32(type);
     return w;
@@ -73,14 +73,14 @@ std::vector<uint8_t> FinishDsu(Writer& w) {
 void WritePadHeader(Writer& w, uint8_t slot, const DsuPadInfo& info) {
     const bool on = slot == 0 && info.connected;
     w.U8(slot);
-    w.U8(on ? 2 : 0);                       // estado: conectado
-    w.U8(on ? 2 : 0);                       // modelo: giroscópio completo
-    w.U8(on ? (info.bluetooth ? 2 : 1) : 0); // conexão
-    // Endereço fictício fixo: o real do controle não precisa sair daqui.
+    w.U8(on ? 2 : 0);                       // state: connected
+    w.U8(on ? 2 : 0);                       // model: full gyro
+    w.U8(on ? (info.bluetooth ? 2 : 1) : 0); // connection
+    // Fixed made-up address: the controller's real one has no reason to leave this app.
     for (uint8_t b : std::array<uint8_t, 6>{0x02, 0x53, 0x32, 0x50, 0x43, 0x01}) {
         w.U8(on ? b : 0);
     }
-    w.U8(0); // bateria: não informada
+    w.U8(0); // battery: not reported
 }
 
 } // namespace
@@ -122,7 +122,7 @@ XboxReport ToXbox(const Gamepad& pad, const MappingOptions& options) {
                   when(BtnLeft, XbLeft) | when(BtnRight, XbRight) |
                   when(BtnGL, ExtraMask(options.gl)) | when(BtnGR, ExtraMask(options.gr)) |
                   when(BtnC, ExtraMask(options.c)) | when(BtnCapture, ExtraMask(options.capture));
-    out.leftTrigger = (pad.buttons & BtnZL) ? 255 : 0; // ZL/ZR são digitais neste controle
+    out.leftTrigger = (pad.buttons & BtnZL) ? 255 : 0; // ZL/ZR are digital on this controller
     out.rightTrigger = (pad.buttons & BtnZR) ? 255 : 0;
     out.lx = ToAxis(pad.left.x);
     out.ly = ToAxis(pad.left.y);
@@ -132,9 +132,9 @@ XboxReport ToXbox(const Gamepad& pad, const MappingOptions& options) {
 }
 
 DsuMotion ToDsuMotion(const Gamepad& pad) {
-    // Controle: +X direita, +Y frente, +Z cima, regra da mão direita.
-    // DSU: x cresce para a esquerda, y para baixo, z para a frente; pitch + sobe a frente,
-    // yaw + gira para a direita, roll + inclina para a direita.
+    // Controller: +X right, +Y forward, +Z up, right-hand rule.
+    // DSU: x grows to the left, y down, z forward; pitch + raises the front,
+    // yaw + turns right, roll + tilts right.
     return {{-pad.accelG.x, -pad.accelG.z, pad.accelG.y},
             pad.gyroDps.x,
             -pad.gyroDps.z,
@@ -191,12 +191,12 @@ std::vector<uint8_t> BuildDsuPadData(uint32_t serverId, uint32_t packetNumber,
                                      const DsuPadInfo& info, const Gamepad& pad,
                                      uint64_t timestampUs) {
     const auto on = [&](uint32_t button) { return (pad.buttons & button) != 0; };
-    // Os botões seguem a posição no DualShock (Cruz embaixo = B).
+    // Buttons follow the DualShock position (Cross at the bottom = B).
     const std::array<bool, 16> digital{
         on(BtnMinus), on(BtnLStick), on(BtnRStick), on(BtnPlus), // Share, L3, R3, Options
         on(BtnUp),    on(BtnRight),  on(BtnDown),   on(BtnLeft),
         on(BtnZL),    on(BtnZR),     on(BtnL),      on(BtnR), // L2, R2, L1, R1
-        on(BtnX),     on(BtnA),      on(BtnB),      on(BtnY), // Triângulo, Círculo, Cruz, Quadrado
+        on(BtnX),     on(BtnA),      on(BtnB),      on(BtnY), // Triangle, Circle, Cross, Square
     };
     uint16_t bits = 0;
     for (size_t i = 0; i < digital.size(); ++i) {
@@ -209,17 +209,17 @@ std::vector<uint8_t> BuildDsuPadData(uint32_t serverId, uint32_t packetNumber,
     w.U32(packetNumber);
     w.U16(bits);
     w.U8(on(BtnHome) ? 1 : 0);
-    w.U8(0); // clique do touchpad
+    w.U8(0); // touchpad click
     w.U8(ToByteAxis(pad.left.x));
     w.U8(ToByteAxis(pad.left.y));
     w.U8(ToByteAxis(pad.right.x));
     w.U8(ToByteAxis(pad.right.y));
-    // Versão analógica: esquerda, baixo, direita, cima, quadrado, cruz, círculo, triângulo,
+    // Analog version: left, down, right, up, square, cross, circle, triangle,
     // R1, L1, R2, L2.
     for (int i : {7, 6, 5, 4, 15, 14, 13, 12, 11, 10, 9, 8}) {
         w.U8(digital[i] ? 255 : 0);
     }
-    w.Zeros(12); // dois toques do touchpad
+    w.Zeros(12); // two touchpad contacts
     w.U64(timestampUs);
     const DsuMotion motion = ToDsuMotion(pad);
     for (float v : {motion.accel.x, motion.accel.y, motion.accel.z, motion.pitch, motion.yaw,

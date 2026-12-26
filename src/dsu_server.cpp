@@ -18,7 +18,7 @@ namespace s2 {
 
 using Clock = std::chrono::steady_clock;
 
-// Definido em mswsock.h em alguns SDKs e ausente em outros.
+// Defined in mswsock.h in some SDKs and missing in others.
 #ifndef SIO_UDP_CONNRESET
 #define SIO_UDP_CONNRESET _WSAIOW(IOC_VENDOR, 12)
 #endif
@@ -43,7 +43,7 @@ struct DsuServer::Impl {
     }
 
     void RemoveExpired() {
-        // O protocolo pede que o cliente renove o pedido; sem isso, considera-se que saiu.
+        // The protocol expects clients to renew their request; one that stops is considered gone.
         const auto limit = Clock::now() - std::chrono::seconds(5);
         std::erase_if(clients, [&](const Client& c) { return c.lastSeen < limit; });
     }
@@ -66,7 +66,7 @@ struct DsuServer::Impl {
                 }
             }
         } else if (request.type == kDsuPadData && request.body.size() >= 8) {
-            // Só existe o controle 0; pedidos por outro número são ignorados.
+            // Only controller 0 exists; requests for any other number are ignored.
             if ((request.body[0] & 1) && request.body[1] != 0) {
                 return;
             }
@@ -118,7 +118,7 @@ bool DsuServer::Start(uint16_t port, std::wstring& error) {
         error = ErrorText(WSAGetLastError());
         return false;
     }
-    // Sem isto, um cliente que fecha faz o recvfrom seguinte falhar com WSAECONNRESET.
+    // Without this, a client closing makes the next recvfrom fail with WSAECONNRESET.
     BOOL off = FALSE;
     DWORD ignored = 0;
     WSAIoctl(d.socket, SIO_UDP_CONNRESET, &off, sizeof(off), nullptr, 0, &ignored, nullptr,
@@ -137,8 +137,8 @@ bool DsuServer::Start(uint16_t port, std::wstring& error) {
     if (bind(d.socket, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
         const int code = WSAGetLastError();
         error = code == WSAEADDRINUSE || code == WSAEACCES
-                    ? L"a porta " + std::to_wstring(port) +
-                          L" já está em uso (DS4Windows, BetterJoy ou outro servidor DSU?)."
+                    ? L"port " + std::to_wstring(port) +
+                          L" is already in use (DS4Windows, BetterJoy or another DSU server?)."
                     : ErrorText(code);
         closesocket(d.socket);
         d.socket = INVALID_SOCKET;

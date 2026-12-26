@@ -1,4 +1,4 @@
-// Cliente mínimo do driver ViGEmBus: um controle Xbox 360 virtual com retorno de vibração.
+// Minimal ViGEmBus driver client: one virtual Xbox 360 controller with rumble feedback.
 #pragma once
 
 #include <functional>
@@ -18,7 +18,7 @@ public:
     VirtualXboxPad(const VirtualXboxPad&) = delete;
     VirtualXboxPad& operator=(const VirtualXboxPad&) = delete;
 
-    // Conecta o controle virtual. Em caso de falha, error explica o motivo.
+    // Plugs in the virtual controller. On failure, error explains why.
     bool PlugIn(RumbleHandler onRumble, std::wstring& error);
     void Unplug();
     bool Submit(const XboxReport& report);

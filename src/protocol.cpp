@@ -26,7 +26,7 @@ float F32(std::span<const uint8_t> d, size_t at) {
     return value;
 }
 
-// Dois valores de 12 bits em 3 bytes.
+// Two 12-bit values in 3 bytes.
 void Unpack12(std::span<const uint8_t> d, size_t at, uint16_t& first, uint16_t& second) {
     first = static_cast<uint16_t>(d[at] | ((d[at + 1] & 0x0F) << 8));
     second = static_cast<uint16_t>((d[at + 1] >> 4) | (d[at + 2] << 4));
@@ -66,7 +66,7 @@ std::optional<InputReport> ParseInput05(std::span<const uint8_t> d) {
     if (d.size() >= 0x21) {
         r.batteryMv = U16(d, 0x1F);
     }
-    // O carimbo de tempo só sai de zero quando os sensores estão ligados.
+    // The timestamp only leaves zero once the sensors are on.
     if (d.size() >= 0x3C && U32(d, 0x2A) != 0) {
         r.hasMotion = true;
         r.accelG = ReadVec3(d, 0x30, 8.0f / 32767.0f);
@@ -79,7 +79,7 @@ std::optional<InputReport> ParseInput09(std::span<const uint8_t> d) {
     if (d.size() < 11) {
         return std::nullopt;
     }
-    // Os mesmos botões do 0x05, em outra ordem: posição no vetor = bit no relatório.
+    // Same buttons as 0x05 in another order: array index = bit in the report.
     constexpr uint32_t bits[24] = {
         BtnB,    BtnA,     BtnY,    BtnX,   BtnR, BtnZR, BtnPlus,  BtnRStick,
         BtnDown, BtnRight, BtnLeft, BtnUp,  BtnL, BtnZL, BtnMinus, BtnLStick,
@@ -106,7 +106,7 @@ std::optional<StickCalibration> ParseStickCalibration(std::span<const uint8_t> d
     Unpack12(d, 3, c.x.max, c.y.max);
     Unpack12(d, 6, c.x.min, c.y.min);
     for (const AxisCalibration& a : {c.x, c.y}) {
-        // Memória apagada vira 4095; um alcance muito curto deixaria o analógico hipersensível.
+        // Erased flash reads 4095; a very short range would make the stick hypersensitive.
         if (a.neutral < 1024 || a.neutral > 3072 || a.max < 500 || a.min < 500 || a.max > 2600 ||
             a.min > 2600) {
             return std::nullopt;
@@ -126,13 +126,13 @@ void ApplyCalibrationBlock(Calibration& calibration, uint32_t address,
             calibration.sticksFromDevice = true;
         }
     };
-    // A calibração feita pelo usuário no console só vale com o marcador B2 A1.
+    // The calibration made by the user on the console only counts with the B2 A1 marker.
     const bool userValid = block[0] == 0xB2 && block[1] == 0xA1;
     switch (address) {
     case kFlashGyro: {
         constexpr float kRadToDeg = 57.29578f;
         const Vec3 bias{F32(block, 4), F32(block, 8), F32(block, 12)};
-        // Um desvio de fábrica real é de poucos graus por segundo; NaN também cai aqui.
+        // A real factory bias is a few degrees per second; NaN also lands here.
         const auto sane = [](float v) { return std::isfinite(v) && std::fabs(v) < 0.35f; };
         if (sane(bias.x) && sane(bias.y) && sane(bias.z)) {
             calibration.gyroBiasDps = {bias.x * kRadToDeg, bias.y * kRadToDeg, bias.z * kRadToDeg};
@@ -160,7 +160,7 @@ void ApplyCalibrationBlock(Calibration& calibration, uint32_t address,
 
 void CenterSticks(Calibration& calibration, const InputReport& r) {
     const auto center = [](AxisCalibration& axis, uint16_t raw) {
-        // Folga típica de fábrica; mais que isso é o jogador segurando o analógico.
+        // Typical factory slack; more than this is the player holding the stick.
         if (raw > 2048 - 250 && raw < 2048 + 250) {
             axis.neutral = raw;
         }
@@ -179,7 +179,7 @@ StickValue NormalizeStick(uint16_t rawX, uint16_t rawY, const StickCalibration& 
     if (magnitude <= deadzone || magnitude == 0.0f) {
         return {};
     }
-    // Zona morta radial: recomeça do zero na borda, sem degrau, e satura no círculo.
+    // Radial deadzone: restarts from zero at the edge, with no step, and saturates on the circle.
     const float scaled = std::min((magnitude - deadzone) / (1.0f - deadzone), 1.0f);
     return {x / magnitude * scaled, y / magnitude * scaled};
 }
@@ -225,7 +225,7 @@ std::optional<std::array<uint8_t, 0x40>> ParseFlashReply(std::span<const uint8_t
 }
 
 std::vector<Command> InitSequence(Bus bus) {
-    // Recursos: botões (01) + analógicos (02) + sensores (04) + vibração (20).
+    // Features: buttons (01) + sticks (02) + sensors (04) + rumble (20).
     const std::vector<uint8_t> features{0x27, 0x00, 0x00, 0x00};
     std::vector<Command> sequence{
         {0x0C, 0x02, features},
@@ -234,11 +234,11 @@ std::vector<Command> InitSequence(Bus bus) {
         {0x0C, 0x04, features},
         {0x01, 0x0C, {}},
         {0x01, 0x01, {}},
-        {0x09, 0x07, {0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}}, // LED do jogador 1
+        {0x09, 0x07, {0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}}, // player 1 LED
     };
     if (bus == Bus::Usb) {
-        // No USB é preciso escolher o relatório 0x05 e ligar o envio. No Bluetooth isso é feito
-        // assinando a característica correspondente.
+        // USB must select report 0x05 and turn streaming on. Over Bluetooth this is done
+        // by subscribing to the matching characteristic.
         sequence.push_back({0x03, 0x0A, {0x05, 0x00, 0x00, 0x00}});
         sequence.push_back({0x03, 0x0D, {0x01, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}});
     }
@@ -247,7 +247,7 @@ std::vector<Command> InitSequence(Bus bus) {
 
 std::array<uint8_t, 33> BuildRumble(Bus bus, uint8_t sequence, uint8_t largeMotor,
                                     uint8_t smallMotor, float intensity) {
-    // Mesmo teto que o SDL usa para não forçar os atuadores.
+    // Same ceiling SDL uses to avoid straining the actuators.
     constexpr float kMaxAmplitude = 29000.0f;
     const float scale = std::clamp(intensity, 0.0f, 1.0f) * kMaxAmplitude / 255.0f;
     const auto low = static_cast<uint16_t>(std::lround(largeMotor * scale));

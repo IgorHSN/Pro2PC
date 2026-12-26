@@ -1,5 +1,5 @@
-// Conexão por cabo. A interface 1 (WinUSB) recebe os comandos de inicialização; a interface 0
-// (HID) entrega os relatórios e recebe a vibração.
+// Wired connection. Interface 1 (WinUSB) takes the initialization commands; interface 0 (HID)
+// delivers the reports and takes the rumble.
 #include <windows.h>
 
 #include <cfgmgr32.h>
@@ -24,7 +24,7 @@ namespace {
 
 using namespace std::chrono_literals;
 
-// GUID publicado pelo próprio controle; o do registro tem preferência.
+// GUID published by the controller itself; the one in the registry takes precedence.
 DEFINE_GUID(kDefaultWinUsbGuid, 0x6F13725E, 0xEF0E, 0x4FD3, 0xAE, 0x5F, 0xB2, 0xDE, 0x98, 0x9E,
             0xC8, 0x25);
 
@@ -77,7 +77,7 @@ std::vector<std::wstring> InterfacePaths(const GUID& guid, const wchar_t* instan
 struct UsbDevice {
     std::wstring hidPath;
     std::wstring commandPath;
-    std::wstring commandInstance; // vazio se a interface 1 não apareceu
+    std::wstring commandInstance; // empty if interface 1 did not show up
     std::wstring commandService;
 };
 
@@ -87,7 +87,7 @@ std::vector<GUID> RegisteredGuids(HDEVINFO set, SP_DEVINFO_DATA& info) {
     if (key != INVALID_HANDLE_VALUE) {
         for (const wchar_t* name : {L"DeviceInterfaceGUIDs", L"DeviceInterfaceGUID"}) {
             wchar_t text[512] = {};
-            DWORD size = sizeof(text) - 2 * sizeof(wchar_t); // sobra o terminador duplo
+            DWORD size = sizeof(text) - 2 * sizeof(wchar_t); // leaves room for the double terminator
             if (RegQueryValueExW(key, name, nullptr, nullptr, reinterpret_cast<BYTE*>(text),
                                  &size) == ERROR_SUCCESS) {
                 for (const wchar_t* p = text; *p; p += wcslen(p) + 1) {
@@ -146,7 +146,7 @@ UsbDevice FindUsbDevice() {
     return device;
 }
 
-// Canal de comandos (interface 1).
+// Command channel (interface 1).
 class CommandPipe {
 public:
     ~CommandPipe() {
@@ -177,12 +177,12 @@ public:
         WinUsb_SetPipePolicy(usb_, in_, PIPE_TRANSFER_TIMEOUT, sizeof(timeout), &timeout);
         timeout = 1000;
         WinUsb_SetPipePolicy(usb_, out_, PIPE_TRANSFER_TIMEOUT, sizeof(timeout), &timeout);
-        // Respostas antigas de outra sessão confundiriam a primeira leitura.
+        // Stale replies from another session would confuse the first read.
         WinUsb_FlushPipe(usb_, in_);
         return true;
     }
 
-    // Envia e devolve a resposta correspondente (vazia se não houver).
+    // Sends and returns the matching reply (empty if there is none).
     std::vector<uint8_t> Exchange(std::vector<uint8_t> request) {
         ULONG done = 0;
         if (!WinUsb_WritePipe(usb_, out_, request.data(), static_cast<ULONG>(request.size()),
@@ -191,7 +191,7 @@ public:
             return {};
         }
         for (int attempt = 0; attempt < 4; ++attempt) {
-            // Um pacote curto (menor que 64) encerra a transferência.
+            // A short packet (under 64) ends the transfer.
             std::vector<uint8_t> reply(256);
             if (!WinUsb_ReadPipe(usb_, in_, reply.data(), static_cast<ULONG>(reply.size()), &done,
                                  nullptr)) {
@@ -221,7 +221,7 @@ public:
         : file_(file), size_(reportSize), shared_(shared), event_(NewEvent()) {}
 
     std::wstring Note() const override {
-        return shared_ ? L"Outro app (Steam?) está com o controle: sem giroscópio." : L"";
+        return shared_ ? L"Another app (Steam?) holds the controller: no gyro." : L"";
     }
 
     Bus GetBus() const override { return Bus::Usb; }
@@ -239,7 +239,7 @@ public:
             }
             if (WaitForSingleObject(io.hEvent, 250) != WAIT_OBJECT_0) {
                 CancelIoEx(file_, &io);
-                GetOverlappedResult(file_, &io, &done, TRUE); // o buffer precisa sobreviver à E/S
+                GetOverlappedResult(file_, &io, &done, TRUE); // the buffer must outlive the I/O
                 return false;
             }
         }
@@ -261,7 +261,7 @@ bool Initialize(CommandPipe& pipe, Calibration& calibration) {
         if (block) {
             ApplyCalibrationBlock(calibration, address, *block);
         } else {
-            Log(L"USB: sem resposta ao ler a calibração.");
+            Log(L"USB: no reply while reading the calibration.");
         }
     }
     bool started = false;
@@ -269,11 +269,11 @@ bool Initialize(CommandPipe& pipe, Calibration& calibration) {
         const auto reply = pipe.Exchange(BuildCommand(Bus::Usb, c.command, c.subcommand, c.data));
         if (reply.empty()) {
             wchar_t line[96];
-            swprintf_s(line, L"USB: comando %02X/%02X sem resposta (erro %lu).", c.command,
+            swprintf_s(line, L"USB: no reply to command %02X/%02X (error %lu).", c.command,
                        c.subcommand, pipe.Error());
             Log(line);
         }
-        started = !reply.empty(); // o último comando é o que liga o envio
+        started = !reply.empty(); // the last command is the one that starts streaming
     }
     return started;
 }
@@ -290,37 +290,37 @@ SessionEnd RunUsbSession(std::stop_token stop, const SessionEvents& events) {
     if (device.hidPath.empty() && device.commandInstance.empty()) {
         return SessionEnd::NotFound;
     }
-    events.status(L"Controle encontrado no USB. Inicializando…");
+    events.status(L"Controller found on USB. Starting…");
     if (device.hidPath.empty() || device.commandPath.empty()) {
         events.status(device.commandPath.empty()
-                          ? L"O Windows não associou o driver WinUSB ao controle. Reconecte o cabo; "
-                            L"se persistir, veja \"Solução de problemas\" no README."
-                          : L"O Windows ainda está preparando o controle…");
+                          ? L"Windows did not bind the WinUSB driver to the controller. Reconnect the "
+                            L"cable; if it persists, see \"Troubleshooting\" in the README."
+                          : L"Windows is still setting up the controller…");
         return SessionEnd::Failed;
     }
 
     Calibration calibration;
     bool shared = false;
-    // Fica aberto até o fim da sessão: enquanto for nosso, a Steam não consegue assumir o controle
-    // e trocar o formato dos relatórios no meio do jogo.
+    // Stays open until the session ends: while it is ours, Steam cannot take over the controller
+    // and switch the report format mid-game.
     std::optional<CommandPipe> pipe(std::in_place);
     if (!pipe->Open(device.commandPath)) {
-        // O canal de comandos só aceita um programa por vez, mas a leitura é compartilhada:
-        // se o outro já ligou o envio, dá para usar o controle mesmo assim.
+        // The command channel takes one program at a time, but reading is shared: if the other
+        // one already started streaming, the controller is still usable.
         shared = pipe->Error() == ERROR_ACCESS_DENIED;
         if (!shared) {
-            events.status(L"Não foi possível abrir o controle: " + ErrorText(pipe->Error()));
+            events.status(L"Could not open the controller: " + ErrorText(pipe->Error()));
             return SessionEnd::Failed;
         }
-        pipe.reset(); // senão atrapalharia a checagem de canal liberado
-        Log(L"USB: canal de comandos ocupado por outro programa; usando modo compartilhado.");
+        pipe.reset(); // otherwise it would get in the way of the channel-free check
+        Log(L"USB: command channel held by another program; using shared mode.");
     } else if (!Initialize(*pipe, calibration)) {
-        Log(L"USB: o comando final não foi confirmado; tentando ler mesmo assim.");
+        Log(L"USB: the final command was not confirmed; trying to read anyway.");
     }
 
     const UniqueHandle file = OpenDevice(device.hidPath);
     if (!file) {
-        events.status(L"Não foi possível ler o controle: " + ErrorText(GetLastError()));
+        events.status(L"Could not read the controller: " + ErrorText(GetLastError()));
         return SessionEnd::Failed;
     }
     HIDP_CAPS caps{};
@@ -366,8 +366,8 @@ SessionEnd RunUsbSession(std::stop_token stop, const SessionEvents& events) {
             report = ParseInput09(payload);
         }
         if (!report) {
-            // Relatório 0x09 que ainda estava na fila antes da troca de formato. Se só vier isso,
-            // a troca não funcionou e é melhor reiniciar a sessão.
+            // A 0x09 report still queued from before the format switch. If nothing else comes, the
+            // switch did not work and restarting the session is the better option.
             failed = std::chrono::steady_clock::now() - lastReport > 3s;
             continue;
         }
@@ -380,7 +380,7 @@ SessionEnd RunUsbSession(std::stop_token stop, const SessionEvents& events) {
         if (shared && lastReport > nextTakeover) {
             nextTakeover = lastReport + 3s;
             if (OpenDevice(device.commandPath)) {
-                Log(L"USB: canal de comandos liberado; reiniciando em modo completo.");
+                Log(L"USB: command channel released; restarting in full mode.");
                 break;
             }
         }
@@ -391,9 +391,9 @@ SessionEnd RunUsbSession(std::stop_token stop, const SessionEvents& events) {
         return SessionEnd::Disconnected;
     }
     if (!stop.stop_requested()) {
-        events.status(shared ? L"Outro programa está usando o controle. Feche a Steam ou outros apps "
-                               L"de controle."
-                             : L"O controle não enviou dados. Reconecte o cabo.");
+        events.status(shared ? L"Another program is using the controller. Close Steam or other controller "
+                               L"apps."
+                             : L"The controller sent no data. Reconnect the cable.");
     }
     return SessionEnd::Failed;
 }
@@ -401,16 +401,16 @@ SessionEnd RunUsbSession(std::stop_token stop, const SessionEvents& events) {
 std::wstring DescribeUsb() {
     const UsbDevice d = FindUsbDevice();
     if (d.hidPath.empty() && d.commandInstance.empty()) {
-        return L"USB: nenhum Switch 2 Pro Controller (057E:2069) conectado.";
+        return L"USB: no Switch 2 Pro Controller (057E:2069) connected.";
     }
-    std::wstring text = L"USB: Switch 2 Pro Controller encontrado.";
-    text += d.hidPath.empty() ? L"\n  Leitura (HID, interface 0): AUSENTE" :
-                                L"\n  Leitura (HID, interface 0): ok";
-    text += L"\n  Comandos (interface 1): ";
-    text += d.commandInstance.empty() ? L"AUSENTE" : L"presente, driver ";
+    std::wstring text = L"USB: Switch 2 Pro Controller found.";
+    text += d.hidPath.empty() ? L"\n  Input (HID, interface 0): MISSING" :
+                                L"\n  Input (HID, interface 0): ok";
+    text += L"\n  Commands (interface 1): ";
+    text += d.commandInstance.empty() ? L"MISSING" : L"present, driver ";
     if (!d.commandInstance.empty()) {
-        text += d.commandService.empty() ? L"NENHUM" : d.commandService;
-        text += d.commandPath.empty() ? L", SEM caminho de acesso" : L", acessível";
+        text += d.commandService.empty() ? L"NONE" : d.commandService;
+        text += d.commandPath.empty() ? L", NO access path" : L", accessible";
     }
     return text;
 }

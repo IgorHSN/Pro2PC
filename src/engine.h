@@ -20,6 +20,7 @@ struct Settings {
     bool dsuEnabled = true;
     uint16_t dsuPort = 26760;
     bool registerHost = false;
+    int theme = 0; // ThemeMode; só a interface usa
     Vec3 gyroBias; // ajuste feito pelo usuário, somado ao de fábrica
 };
 

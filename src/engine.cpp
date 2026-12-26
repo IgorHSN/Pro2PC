@@ -487,6 +487,7 @@ Settings LoadSettings(const std::wstring& path) {
     s.dsuEnabled = number(L"DSU", 1, 0, 1) != 0;
     s.dsuPort = static_cast<uint16_t>(number(L"PortaDSU", 26760, 1024, 65535));
     s.registerHost = number(L"RegistrarPC", 0, 0, 1) != 0;
+    s.theme = number(L"Tema", 0, 0, 2);
     // Milésimos de grau por segundo.
     s.gyroBias = {number(L"GiroX", 0, -20000, 20000) / 1000.0f,
                   number(L"GiroY", 0, -20000, 20000) / 1000.0f,
@@ -511,6 +512,7 @@ bool SaveSettings(const std::wstring& path, const Settings& s) {
     ok &= write(L"DSU", s.dsuEnabled);
     ok &= write(L"PortaDSU", s.dsuPort);
     ok &= write(L"RegistrarPC", s.registerHost);
+    ok &= write(L"Tema", s.theme);
     ok &= write(L"GiroX", std::lround(s.gyroBias.x * 1000));
     ok &= write(L"GiroY", std::lround(s.gyroBias.y * 1000));
     ok &= write(L"GiroZ", std::lround(s.gyroBias.z * 1000));

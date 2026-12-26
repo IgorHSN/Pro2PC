@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(Pro2PC VERSION 0.1.0 LANGUAGES CXX RC)
+project(Pro2PC VERSION 0.2.0 LANGUAGES CXX RC)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -17,7 +17,7 @@ target_include_directories(s2core PUBLIC src)
 target_link_libraries(s2core PUBLIC
     windowsapp bcrypt setupapi cfgmgr32 hid winusb ws2_32 ole32 user32 advapi32)
 
-add_executable(Pro2PC WIN32 src/main.cpp src/app.rc)
+add_executable(Pro2PC WIN32 src/main.cpp src/theme.cpp src/app.rc)
 target_link_libraries(Pro2PC PRIVATE s2core gdiplus gdi32 comctl32 shell32 uxtheme dwmapi)
 set_target_properties(Pro2PC PROPERTIES LINK_FLAGS "/MANIFEST:NO")
 

@@ -15,6 +15,9 @@ Os jogos veem um controle de Xbox 360 com vibração; emuladores recebem o giros
 **Desconectar** solta o controle e remove o Xbox virtual sem fechar o app; **Conectar** volta a
 procurar (no Bluetooth, segure SYNC de novo). O mesmo comando está no menu da bandeja.
 
+**Tema** alterna entre automático (segue o Windows), claro e escuro. O anel colorido marca o controle
+conectado e, para quem navega por Tab, a opção em foco.
+
 Minimizar esconde o app na bandeja; fechar encerra e remove o Xbox virtual. As configurações ficam
 em `Pro2PC.ini`, ao lado do executável.
 
@@ -50,7 +53,7 @@ vivo. O registro da última execução fica em `Pro2PC.log`.
 | Interface 1 sem driver WinUSB | Troque de porta/cabo e reconecte; o Windows o instala sozinho |
 | Porta DSU em uso | Feche DS4Windows/BetterJoy ou mude `PortaDSU` no `.ini` |
 | Analógico anda sozinho | Aumente a zona morta |
-| Giroscópio deriva | Apoie o controle na mesa e use Calibrar |
+| Giroscópio deriva | Apoie o controle na mesa e clique em Calibrar |
 
 ## Compilar
 

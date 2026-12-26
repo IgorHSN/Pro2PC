@@ -1,8 +1,9 @@
 // Janela principal.
+//
+// Os controles são os nativos do Windows, para manter teclado e leitores de tela; só a aparência é
+// nossa: os botões pelo NM_CUSTOMDRAW, os demais pelo ControlProc.
 #include <windows.h>
 #include <windowsx.h>
-
-#include <objidl.h>
 
 #include <algorithm>
 #include <cmath>
@@ -10,21 +11,17 @@
 #include <string>
 #include <vector>
 
-namespace Gdiplus {
-using std::max;
-using std::min;
-} // namespace Gdiplus
 #include <commctrl.h>
-#include <gdiplus.h>
 #include <shellapi.h>
 
 #include "engine.h"
 #include "link.h"
+#include "theme.h"
 
 namespace {
 
 using namespace s2;
-using Gdiplus::Color;
+using Gdiplus::Graphics;
 using Gdiplus::RectF;
 
 constexpr wchar_t kTitle[] = L"Pro2PC";
@@ -32,7 +29,8 @@ constexpr wchar_t kWindowClass[] = L"Pro2PCWindow";
 constexpr wchar_t kPanelClass[] = L"Pro2PCPanel";
 constexpr UINT kTrayMessage = WM_APP + 1;
 constexpr UINT_PTR kTimer = 1;
-constexpr int kClientWidth = 880, kClientHeight = 560;
+constexpr int kClientWidth = 920, kClientHeight = 600;
+constexpr int kAppIcon = 1; // app.rc
 
 enum ControlId {
     IdConnection = 100,
@@ -52,153 +50,497 @@ enum ControlId {
     IdTrayOpen,
     IdTrayExit,
     IdConnect,
+    IdTheme,
 };
+
+// Aparência de um texto; fica no GWLP_USERDATA do controle.
+enum class TextStyle { Normal, Muted, Accent, Title, Status, Detail };
 
 struct Placement {
     HWND window;
     int x, y, w, h;
-    bool title;
 };
 
 struct App {
     HINSTANCE instance = nullptr;
     HWND window = nullptr, panel = nullptr;
     HWND status = nullptr, detail = nullptr, xboxStatus = nullptr, dsuStatus = nullptr;
-    HWND connect = nullptr;
+    HWND connect = nullptr, themeButton = nullptr;
     HWND deadzoneText = nullptr, rumbleText = nullptr, gyroText = nullptr;
-    HFONT font = nullptr, titleFont = nullptr;
+    HFONT font = nullptr, smallFont = nullptr, titleFont = nullptr, nameFont = nullptr;
+    HBRUSH cardBrush = nullptr;
+    Palette palette{};
     std::vector<Placement> placements;
     Engine engine;
     Settings settings;
     Snapshot snapshot;
     std::wstring iniPath, logPath;
     bool inTray = false;
-    bool loading = true;
     bool saveFailed = false;
+    bool simulate = false; // --simulate, para testar sem controle
 } g;
+
+// Cartões da janela, em unidades de 96 DPI. O do controle é desenhado pelo próprio painel.
+constexpr RECT kCards[] = {
+    {24, 390, 464, 474},  // estado
+    {24, 484, 464, 588},  // ações
+    {480, 62, 896, 168},  // conexão
+    {480, 178, 896, 386}, // controles
+    {480, 396, 896, 466}, // vibração
+    {480, 476, 896, 588}, // giroscópio
+};
+constexpr int kActionsCard = 1;
+constexpr int kSeparators[] = {128, 244, 278, 312, 346}; // entre as linhas da coluna direita
 
 int Scale(int value) {
     return MulDiv(value, static_cast<int>(GetDpiForWindow(g.window)), 96);
 }
 
+std::wstring TextOf(HWND window) {
+    std::wstring text(GetWindowTextLengthW(window) + 1, L'\0');
+    text.resize(GetWindowTextW(window, text.data(), static_cast<int>(text.size())));
+    return text;
+}
+
 void SetTextIfChanged(HWND window, const std::wstring& text) {
     // Evita piscar e não repete anúncios em leitores de tela.
-    std::wstring current(GetWindowTextLengthW(window) + 1, L'\0');
-    current.resize(GetWindowTextW(window, current.data(), static_cast<int>(current.size())));
-    if (current != text) {
+    if (TextOf(window) != text) {
         SetWindowTextW(window, text.c_str());
     }
 }
 
+// ---- Desenho dos controles ----
+
+template <class Draw>
+void Buffered(HDC dc, const RECT& rc, COLORREF background, Draw draw) {
+    HDC memory = CreateCompatibleDC(dc);
+    // Em DIB o GDI+ escreve direto na memória; em bitmap de dispositivo ele copia ida e volta.
+    BITMAPINFO info{};
+    info.bmiHeader = {sizeof(BITMAPINFOHEADER), std::max<LONG>(rc.right, 1), -std::max<LONG>(rc.bottom, 1),
+                      1, 32, BI_RGB};
+    void* bits = nullptr;
+    HBITMAP bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
+    const HGDIOBJ oldBitmap = SelectObject(memory, bitmap);
+    const HGDIOBJ oldFont = SelectObject(memory, g.font);
+    SetBkMode(memory, TRANSPARENT);
+    SetDCBrushColor(memory, background);
+    FillRect(memory, &rc, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+    draw(memory);
+    BitBlt(dc, 0, 0, rc.right, rc.bottom, memory, 0, 0, SRCCOPY);
+    SelectObject(memory, oldFont);
+    SelectObject(memory, oldBitmap);
+    DeleteObject(bitmap);
+    DeleteDC(memory);
+}
+
+template <class Draw>
+void Shapes(HDC dc, Draw draw) {
+    Graphics graphics(dc);
+    graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+    draw(graphics);
+}
+
+void Text(HDC dc, const std::wstring& text, RECT rc, COLORREF color, UINT flags) {
+    SetTextColor(dc, color);
+    DrawTextW(dc, text.c_str(), -1, &rc, flags | DT_NOPREFIX | DT_END_ELLIPSIS);
+}
+
+RectF Inset(const RECT& rc, float by) {
+    return {by, by, rc.right - by * 2, rc.bottom - by * 2};
+}
+
+// O anel só aparece para quem navega pelo teclado, como o contorno de foco do Windows.
+bool ShowsFocus(HWND window) {
+    return GetFocus() == window && !(SendMessageW(window, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS);
+}
+
+void FocusRing(HDC dc, HWND window, const RECT& rc, int radius) {
+    if (ShowsFocus(window)) {
+        const float width = static_cast<float>(Scale(5)) / 2;
+        Shapes(dc, [&](Graphics& gr) {
+            DrawRing(gr, Inset(rc, width / 2 + 0.5f), static_cast<float>(Scale(radius)), width, g.palette);
+        });
+    }
+}
+
+void PaintToggle(HWND window, HDC dc, const RECT& rc, bool hot) {
+    const Palette& p = g.palette;
+    Buffered(dc, rc, p.card, [&](HDC mem) {
+        if (hot) {
+            Shapes(mem, [&](Graphics& gr) {
+                FillRound(gr, Inset(rc, 0), static_cast<float>(Scale(8)), p.body);
+            });
+        }
+        const bool on = Button_GetCheck(window) == BST_CHECKED;
+        RECT r{Scale(12), 0, rc.right - Scale(12), rc.bottom};
+        Text(mem, on ? L"Ligado" : L"Desligado", r, on ? p.accent : p.muted,
+             DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+        r.right -= Scale(66);
+        Text(mem, TextOf(window), r, p.ink, DT_VCENTER | DT_SINGLELINE);
+        FocusRing(mem, window, rc, 8);
+    });
+}
+
+struct Action {
+    int id;
+    Icon icon;
+    COLORREF onDark, onLight;
+};
+constexpr Action kActions[] = {
+    {IdRumbleTest, Icon::Rumble, RGB(245, 176, 65), RGB(176, 106, 0)},
+    {IdGyro, Icon::Gyro, RGB(86, 211, 150), RGB(24, 128, 88)},
+    {IdTheme, Icon::Theme, RGB(108, 182, 255), RGB(28, 110, 190)},
+    {IdLog, Icon::Log, RGB(205, 205, 210), RGB(95, 95, 102)},
+    {IdConnect, Icon::Power, RGB(255, 122, 128), RGB(196, 48, 62)},
+};
+
+void PaintAction(HWND window, const Action& action, HDC dc, const RECT& rc, bool hot, bool pressed) {
+    const Palette& p = g.palette;
+    // Desconectado, "Conectar" é o próximo passo: ganha a cor de destaque.
+    const bool call = action.id == IdConnect && g.engine.IsPaused();
+    Buffered(dc, rc, p.card, [&](HDC mem) {
+        Shapes(mem, [&](Graphics& gr) {
+            const float size = static_cast<float>(Scale(pressed ? 46 : 50));
+            const float cx = rc.right / 2.0f, cy = static_cast<float>(Scale(35));
+            FillRound(gr, {cx - size / 2, cy - size / 2, size, size}, size / 2,
+                      call ? p.accent : hot ? p.idle : p.body);
+            const COLORREF color = call             ? p.onAccent
+                                   : p.highContrast ? p.ink
+                                   : p.dark         ? action.onDark
+                                                    : action.onLight;
+            DrawIcon(gr, action.icon, cx, cy, static_cast<float>(Scale(25)), color);
+        });
+        SelectObject(mem, g.smallFont);
+        Text(mem, TextOf(window), {0, Scale(64), rc.right, rc.bottom - Scale(3)},
+             hot || call ? p.accent : p.ink, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        FocusRing(mem, window, rc, 12);
+    });
+}
+
+LRESULT OnButtonDraw(const NMCUSTOMDRAW& draw) {
+    if (draw.dwDrawStage != CDDS_PREERASE && draw.dwDrawStage != CDDS_PREPAINT) {
+        return CDRF_DODEFAULT;
+    }
+    HWND window = draw.hdr.hwndFrom;
+    RECT rc;
+    GetClientRect(window, &rc);
+    const bool hot = (draw.uItemState & CDIS_HOT) != 0;
+    for (const Action& action : kActions) {
+        if (action.id == static_cast<int>(draw.hdr.idFrom)) {
+            PaintAction(window, action, draw.hdc, rc, hot, (draw.uItemState & CDIS_SELECTED) != 0);
+            return CDRF_SKIPDEFAULT;
+        }
+    }
+    PaintToggle(window, draw.hdc, rc, hot);
+    return CDRF_SKIPDEFAULT;
+}
+
+void PaintLabel(HWND window, HDC dc, const RECT& rc) {
+    const Palette& p = g.palette;
+    const auto style = static_cast<TextStyle>(GetWindowLongPtrW(window, GWLP_USERDATA));
+    const bool header = style == TextStyle::Status || style == TextStyle::Detail;
+    const bool right = (GetWindowLongPtrW(window, GWL_STYLE) & SS_TYPEMASK) == SS_RIGHT;
+    const std::wstring text = TextOf(window);
+    Buffered(dc, rc, header ? p.background : p.card, [&](HDC mem) {
+        if (style == TextStyle::Title || style == TextStyle::Status) {
+            SelectObject(mem, g.titleFont);
+        } else if (style == TextStyle::Detail) {
+            SelectObject(mem, g.smallFont);
+        }
+        const UINT flags = (right ? DT_RIGHT : DT_LEFT) | DT_WORDBREAK;
+        RECT size{0, 0, rc.right, 0}; // o DT_VCENTER não vale para texto com quebra de linha
+        DrawTextW(mem, text.c_str(), -1, &size, flags | DT_CALCRECT | DT_NOPREFIX);
+        const LONG top = std::max<LONG>(0, (rc.bottom - size.bottom) / 2);
+        const COLORREF color = style == TextStyle::Accent ? p.accent
+                               : style == TextStyle::Muted || style == TextStyle::Detail ? p.muted
+                                                                                         : p.ink;
+        Text(mem, text, {0, top, rc.right, rc.bottom}, color, flags | DT_EDITCONTROL);
+        if (style == TextStyle::Status) {
+            Shapes(mem, [&](Graphics& gr) {
+                const float d = static_cast<float>(Scale(10));
+                FillRound(gr, {rc.right - size.right - d * 2, (rc.bottom - d) / 2, d, d}, d / 2,
+                          g.snapshot.connected    ? p.connected
+                          : g.engine.IsPaused() ? p.idle
+                                                : p.searching);
+            });
+        }
+    });
+}
+
+void PaintCombo(HWND window, HDC dc, const RECT& rc) {
+    const Palette& p = g.palette;
+    Buffered(dc, rc, p.card, [&](HDC mem) {
+        const float s = static_cast<float>(Scale(100)) / 100;
+        Shapes(mem, [&](Graphics& gr) {
+            FillRound(gr, Inset(rc, 0), 8 * s, p.highContrast ? p.idle : p.body);
+            Gdiplus::Pen pen(ToColor(p.muted), 1.6f * s);
+            const float x = rc.right - 16 * s, y = rc.bottom / 2.0f;
+            const Gdiplus::PointF arrow[] = {{x - 4 * s, y - 2 * s}, {x, y + 2 * s}, {x + 4 * s, y - 2 * s}};
+            gr.DrawLines(&pen, arrow, 3);
+        });
+        Text(mem, TextOf(window), {Scale(11), 0, rc.right - Scale(26), rc.bottom}, p.accent,
+             DT_VCENTER | DT_SINGLELINE);
+        FocusRing(mem, window, rc, 8);
+    });
+}
+
+void PaintSlider(HWND window, HDC dc, const RECT& rc) {
+    const Palette& p = g.palette;
+    RECT channel, thumb;
+    SendMessageW(window, TBM_GETCHANNELRECT, 0, reinterpret_cast<LPARAM>(&channel));
+    SendMessageW(window, TBM_GETTHUMBRECT, 0, reinterpret_cast<LPARAM>(&thumb));
+    Buffered(dc, rc, p.card, [&](HDC mem) {
+        Shapes(mem, [&](Graphics& gr) {
+            const float h = static_cast<float>(Scale(6)), d = static_cast<float>(Scale(16));
+            const float left = static_cast<float>(channel.left), y = rc.bottom / 2.0f;
+            const float x = (thumb.left + thumb.right) / 2.0f;
+            FillRound(gr, {left, y - h / 2, static_cast<float>(channel.right - channel.left), h}, h / 2, p.idle);
+            if (x - left > h) {
+                FillRound(gr, {left, y - h / 2, x - left, h}, h / 2, p.accent);
+            }
+            FillRound(gr, {x - d / 2, y - d / 2, d, d}, d / 2, p.accent);
+        });
+        FocusRing(mem, window, rc, 8);
+    });
+}
+
+enum ControlKind : UINT_PTR { KindLabel = 1, KindCombo, KindSlider };
+
+LRESULT CALLBACK ControlProc(HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR kind, DWORD_PTR) {
+    switch (message) {
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_PAINT: {
+        InvalidateRect(window, nullptr, FALSE); // sempre o controle inteiro
+        PAINTSTRUCT ps;
+        HDC dc = BeginPaint(window, &ps);
+        RECT rc;
+        GetClientRect(window, &rc);
+        (kind == KindLabel ? PaintLabel : kind == KindCombo ? PaintCombo : PaintSlider)(window, dc, rc);
+        EndPaint(window, &ps);
+        return 0;
+    }
+    case WM_NCDESTROY:
+        RemoveWindowSubclass(window, ControlProc, kind);
+        break;
+    case WM_SETTEXT:
+    case WM_SETFOCUS:
+    case WM_KILLFOCUS:
+    case WM_UPDATEUISTATE:
+    case WM_LBUTTONDOWN:
+    case WM_LBUTTONUP:
+    case WM_KEYDOWN:
+    case CB_SETCURSEL:
+    case CB_SHOWDROPDOWN:
+    case TBM_SETPOS: {
+        // Nessas mensagens o Windows pode desenhar direto, sem WM_PAINT. Sem WS_VISIBLE ele não
+        // desenha; vale só para textos, porque nos outros atrapalharia o foco.
+        const LONG_PTR style = GetWindowLongPtrW(window, GWL_STYLE);
+        const bool hide = message == WM_SETTEXT && (style & WS_VISIBLE);
+        if (hide) {
+            SetWindowLongPtrW(window, GWL_STYLE, style & ~static_cast<LONG_PTR>(WS_VISIBLE));
+        }
+        const LRESULT result = DefSubclassProc(window, message, w, l);
+        if (hide) {
+            SetWindowLongPtrW(window, GWL_STYLE, style);
+        }
+        InvalidateRect(window, nullptr, FALSE);
+        return result;
+    }
+    }
+    return DefSubclassProc(window, message, w, l);
+}
+
+void OnDrawListItem(const DRAWITEMSTRUCT& item) {
+    if (item.itemState & ODS_COMBOBOXEDIT) {
+        InvalidateRect(item.hwndItem, nullptr, FALSE); // a parte fechada é do PaintCombo
+        return;
+    }
+    if (item.itemID == static_cast<UINT>(-1)) {
+        return;
+    }
+    const Palette& p = g.palette;
+    const bool selected = (item.itemState & ODS_SELECTED) != 0;
+    std::wstring text(SendMessageW(item.hwndItem, CB_GETLBTEXTLEN, item.itemID, 0) + 1, L'\0');
+    SendMessageW(item.hwndItem, CB_GETLBTEXT, item.itemID, reinterpret_cast<LPARAM>(text.data()));
+    SetDCBrushColor(item.hDC, selected ? p.accent : p.card);
+    FillRect(item.hDC, &item.rcItem, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+    SetBkMode(item.hDC, TRANSPARENT);
+    RECT rc = item.rcItem;
+    rc.left += Scale(10);
+    Text(item.hDC, text, rc, selected ? p.onAccent : p.ink, DT_VCENTER | DT_SINGLELINE);
+}
+
+// ---- Montagem da janela ----
+
 HWND Add(const wchar_t* cls, const std::wstring& text, DWORD style, int id, int x, int y, int w,
-         int h, bool title = false) {
+         int h, UINT_PTR kind = 0) {
     HWND window = CreateWindowExW(0, cls, text.c_str(), WS_CHILD | WS_VISIBLE | style, 0, 0, 0, 0,
                                   g.window, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
                                   g.instance, nullptr);
-    g.placements.push_back({window, x, y, w, h, title});
+    if (kind) {
+        SetWindowSubclass(window, ControlProc, kind, 0);
+    }
+    g.placements.push_back({window, x, y, w, h});
     return window;
 }
 
-HWND AddLabel(const std::wstring& text, int x, int y, int w, int h = 20, bool title = false) {
-    return Add(L"STATIC", text, SS_NOPREFIX, -1, x, y, w, h, title);
+HWND AddLabel(const std::wstring& text, int x, int y, int w, int h,
+              TextStyle style = TextStyle::Normal, bool right = false) {
+    HWND window = Add(L"STATIC", text, SS_NOPREFIX | (right ? SS_RIGHT : SS_LEFT), -1, x, y, w, h, KindLabel);
+    SetWindowLongPtrW(window, GWLP_USERDATA, static_cast<LONG_PTR>(style));
+    return window;
 }
 
-HWND AddCheck(const std::wstring& text, int id, int x, int y, int w, bool on) {
-    HWND window = Add(L"BUTTON", text, BS_AUTOCHECKBOX | WS_TABSTOP, id, x, y, w, 22);
+void AddToggle(const std::wstring& text, int id, int y, bool on) {
+    HWND window = Add(L"BUTTON", text, BS_AUTOCHECKBOX | WS_TABSTOP, id, 488, y + 2, 400, 30);
     Button_SetCheck(window, on ? BST_CHECKED : BST_UNCHECKED);
-    return window;
 }
 
-HWND AddCombo(int id, int x, int y, int w, const std::vector<const wchar_t*>& items, int selected) {
-    HWND window = Add(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, id, x, y, w, 300);
+void AddCombo(int id, int x, int y, int w, const std::vector<const wchar_t*>& items, int selected) {
+    HWND window = Add(L"COMBOBOX", L"",
+                      CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_VSCROLL | WS_TABSTOP,
+                      id, x, y + 3, w, 400, KindCombo);
     for (const wchar_t* item : items) {
         ComboBox_AddString(window, item);
     }
     ComboBox_SetCurSel(window, selected);
-    return window;
 }
 
-HWND AddSlider(int id, int x, int y, int w, int max, int value) {
-    HWND window = Add(TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, id, x, y, w, 28);
+HWND AddSlider(const wchar_t* label, int id, int y, int max, int value) {
+    AddLabel(label, 500, y + 2, 90, 30);
+    HWND window = Add(TRACKBAR_CLASSW, label, TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, id, 588, y + 3, 236, 28,
+                      KindSlider);
     SendMessageW(window, TBM_SETRANGE, TRUE, MAKELPARAM(0, max));
     SendMessageW(window, TBM_SETPOS, TRUE, value);
-    return window;
+    return AddLabel(L"", 828, y + 2, 48, 30, TextStyle::Accent, true);
 }
 
 void Layout() {
-    if (g.font) {
-        DeleteObject(g.font);
-        DeleteObject(g.titleFont);
+    for (HFONT font : {g.font, g.smallFont, g.titleFont, g.nameFont}) {
+        if (font) {
+            DeleteObject(font);
+        }
     }
     LOGFONTW lf{};
-    SystemParametersInfoForDpi(SPI_GETICONTITLELOGFONT, sizeof(lf), &lf, 0,
-                               GetDpiForWindow(g.window));
-    g.font = CreateFontIndirectW(&lf);
-    lf.lfWeight = FW_SEMIBOLD;
-    lf.lfHeight = MulDiv(lf.lfHeight, 5, 4);
-    g.titleFont = CreateFontIndirectW(&lf);
+    SystemParametersInfoForDpi(SPI_GETICONTITLELOGFONT, sizeof(lf), &lf, 0, GetDpiForWindow(g.window));
+    const auto font = [&](int size, LONG weight) {
+        lf.lfHeight = -Scale(size);
+        lf.lfWeight = weight;
+        return CreateFontIndirectW(&lf);
+    };
+    g.font = font(13, FW_NORMAL);
+    g.smallFont = font(12, FW_NORMAL);
+    g.titleFont = font(14, FW_SEMIBOLD);
+    g.nameFont = font(19, FW_SEMIBOLD);
     for (const Placement& p : g.placements) {
-        SendMessageW(p.window, WM_SETFONT, reinterpret_cast<WPARAM>(p.title ? g.titleFont : g.font),
-                     TRUE);
+        SendMessageW(p.window, WM_SETFONT, reinterpret_cast<WPARAM>(g.font), TRUE);
+        SendMessageW(p.window, CB_SETITEMHEIGHT, static_cast<WPARAM>(-1), Scale(22)); // só listas entendem
+        SendMessageW(p.window, CB_SETITEMHEIGHT, 0, Scale(26));
         MoveWindow(p.window, Scale(p.x), Scale(p.y), Scale(p.w), Scale(p.h), TRUE);
     }
+}
+
+void ApplyTheme() {
+    g.palette = ResolvePalette(static_cast<ThemeMode>(g.settings.theme));
+    if (g.cardBrush) {
+        DeleteObject(g.cardBrush);
+    }
+    g.cardBrush = CreateSolidBrush(g.palette.card);
+    ApplyTitleBar(g.window, g.palette);
+    RedrawWindow(g.window, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
 }
 
 const wchar_t* ConnectLabel() {
     return g.engine.IsPaused() ? L"Conectar" : g.snapshot.connected ? L"Desconectar" : L"Parar busca";
 }
 
+const wchar_t* ThemeLabel() {
+    constexpr const wchar_t* labels[] = {L"Tema: auto", L"Tema: claro", L"Tema: escuro"};
+    return labels[g.settings.theme];
+}
+
 void CreateControls() {
     const Settings& s = g.settings;
 
-    g.status = AddLabel(L"Iniciando…", 20, 16, 440, 46, true);
-    g.detail = AddLabel(L"", 20, 64, 440);
-    g.panel = Add(kPanelClass, L"Visualização do controle", 0, -1, 20, 92, 440, 330);
-    AddLabel(L"Xbox 360 virtual:", 20, 436, 130);
-    g.xboxStatus = AddLabel(L"", 150, 436, 310, 36);
-    AddLabel(L"Giroscópio (DSU):", 20, 474, 130);
-    g.dsuStatus = AddLabel(L"", 150, 474, 310, 36);
-    g.connect = Add(L"BUTTON", ConnectLabel(), WS_TABSTOP, IdConnect, 20, 516, 130, 28);
-    Add(L"BUTTON", L"Abrir registro", WS_TABSTOP, IdLog, 160, 516, 120, 28);
+    g.status = AddLabel(L"Iniciando…", 190, 10, 706, 24, TextStyle::Status, true);
+    g.detail = AddLabel(L"", 190, 33, 706, 18, TextStyle::Detail, true);
+    g.panel = Add(kPanelClass, L"Visualização do controle", 0, -1, 18, 56, 452, 330);
+    AddLabel(L"Xbox 360 virtual", 40, 395, 120, 36, TextStyle::Muted);
+    g.xboxStatus = AddLabel(L"", 164, 395, 284, 36, TextStyle::Normal, true);
+    AddLabel(L"Emuladores (DSU)", 40, 433, 120, 36, TextStyle::Muted);
+    g.dsuStatus = AddLabel(L"", 164, 433, 284, 36, TextStyle::Normal, true);
 
-    const int x = 490, w = 370;
-    AddLabel(L"Conexão", x, 16, w, 24, true);
-    AddCombo(IdConnection, x, 44, w,
+    AddLabel(L"Conexão", 500, 69, 376, 24, TextStyle::Title);
+    AddLabel(L"Procurar por", 500, 96, 100, 30);
+    AddCombo(IdConnection, 612, 94, 268,
              {L"Automática (USB, senão Bluetooth)", L"Somente USB", L"Somente Bluetooth"},
              std::min(static_cast<int>(s.connection), 2));
-    AddCheck(L"Lembrar este PC no controle (desfaz o vínculo com o console)", IdRegisterHost, x, 74,
-             w, s.registerHost);
+    AddToggle(L"Lembrar este PC (desfaz o vínculo com o console)", IdRegisterHost, 128, s.registerHost);
 
-    AddLabel(L"Controles", x, 112, w, 24, true);
-    AddCheck(L"Criar controle Xbox 360 virtual", IdXbox, x, 138, w, s.xboxEnabled);
-    AddCheck(L"Usar as letras impressas (A é A, B é B)", IdLetters, x, 162, w,
-             s.mapping.matchLetters);
+    AddLabel(L"Controles", 500, 185, 376, 24, TextStyle::Title);
+    AddToggle(L"Criar controle Xbox 360 virtual", IdXbox, 210, s.xboxEnabled);
+    AddToggle(L"Usar as letras impressas (A é A, B é B)", IdLetters, 244, s.mapping.matchLetters);
     std::vector<const wchar_t*> targets;
     for (const ExtraButtonTarget& t : ExtraButtonTargets()) {
         targets.push_back(t.label);
     }
-    const auto extra = [&](const wchar_t* label, int id, int cx, int cy, int value) {
-        AddLabel(label, cx, cy + 4, 54);
-        AddCombo(id, cx + 54, cy, 120, targets, value);
+    const auto extra = [&](const wchar_t* label, int id, int x, int y, int value) {
+        AddLabel(label, x, y + 2, 52, 30);
+        AddCombo(id, x + 52, y, 130, targets, value);
     };
-    extra(L"GL", IdGL, x, 192, s.mapping.gl);
-    extra(L"GR", IdGR, x + 194, 192, s.mapping.gr);
-    extra(L"C", IdC, x, 222, s.mapping.c);
-    extra(L"Captura", IdCapture, x + 194, 222, s.mapping.capture);
-    AddLabel(L"Zona morta", x, 260, 90);
-    AddSlider(IdDeadzone, x + 90, 256, 220, 30, static_cast<int>(std::lround(s.mapping.deadzone * 100)));
-    g.deadzoneText = AddLabel(L"", x + 320, 260, 50);
+    extra(L"GL", IdGL, 500, 278, s.mapping.gl);
+    extra(L"GR", IdGR, 698, 278, s.mapping.gr);
+    extra(L"C", IdC, 500, 312, s.mapping.c);
+    extra(L"Captura", IdCapture, 698, 312, s.mapping.capture);
+    g.deadzoneText = AddSlider(L"Zona morta", IdDeadzone, 346, 30,
+                               static_cast<int>(std::lround(s.mapping.deadzone * 100)));
 
-    AddLabel(L"Vibração", x, 304, w, 24, true);
-    AddLabel(L"Intensidade", x, 336, 90);
-    AddSlider(IdRumble, x + 90, 332, 220, 100, static_cast<int>(std::lround(s.rumble * 100)));
-    g.rumbleText = AddLabel(L"", x + 320, 336, 50);
-    Add(L"BUTTON", L"Testar vibração", WS_TABSTOP, IdRumbleTest, x, 364, 130, 28);
+    AddLabel(L"Vibração", 500, 403, 376, 24, TextStyle::Title);
+    g.rumbleText = AddSlider(L"Intensidade", IdRumble, 428, 100, static_cast<int>(std::lround(s.rumble * 100)));
 
-    AddLabel(L"Giroscópio", x, 412, w, 24, true);
-    AddCheck(L"Enviar movimento para emuladores (DSU/Cemuhook)", IdDsu, x, 438, w, s.dsuEnabled);
-    Add(L"BUTTON", L"Calibrar", WS_TABSTOP, IdGyro, x, 466, 100, 28);
-    g.gyroText = AddLabel(L"Apoie o controle numa mesa antes de calibrar.", x + 110, 464, 260, 40);
+    AddLabel(L"Giroscópio", 500, 483, 376, 24, TextStyle::Title);
+    AddToggle(L"Enviar movimento para emuladores (DSU)", IdDsu, 508, s.dsuEnabled);
+    g.gyroText = AddLabel(L"Para calibrar, apoie o controle numa mesa e clique em Calibrar.", 500, 543, 376,
+                          38, TextStyle::Muted);
+
+    const auto action = [](const wchar_t* label, int id, int index) {
+        return Add(L"BUTTON", label, WS_TABSTOP, id, 34 + index * 84, 491, 84, 90);
+    };
+    action(L"Vibrar", IdRumbleTest, 0);
+    action(L"Calibrar", IdGyro, 1);
+    g.themeButton = action(ThemeLabel(), IdTheme, 2);
+    action(L"Registro", IdLog, 3);
+    g.connect = action(ConnectLabel(), IdConnect, 4);
+}
+
+void PaintWindow(HDC dc, const RECT& rc) {
+    const Palette& p = g.palette;
+    Buffered(dc, rc, p.background, [&](HDC mem) {
+        Shapes(mem, [&](Graphics& gr) {
+            const float s = GetDpiForWindow(g.window) / 96.0f;
+            gr.ScaleTransform(s, s);
+            DrawLogo(gr, 24, 12, 36, p);
+            for (int i = 0; i < static_cast<int>(std::size(kCards)); ++i) {
+                const RECT& c = kCards[i];
+                const RectF r(static_cast<float>(c.left), static_cast<float>(c.top),
+                              static_cast<float>(c.right - c.left), static_cast<float>(c.bottom - c.top));
+                const float radius = i == kActionsCard ? 28.0f : 18.0f;
+                FillRound(gr, r, radius, p.card);
+                if (p.highContrast) { // sem isso os cartões sumiriam no fundo
+                    Gdiplus::Pen pen(ToColor(p.line), 1);
+                    gr.DrawRectangle(&pen, r);
+                }
+            }
+            Gdiplus::Pen line(ToColor(p.line), 1);
+            for (int y : kSeparators) {
+                gr.DrawLine(&line, 500.0f, y + 0.5f, 876.0f, y + 0.5f);
+            }
+        });
+        SelectObject(mem, g.nameFont);
+        Text(mem, kTitle, {Scale(72), Scale(12), Scale(190), Scale(48)}, p.ink, DT_VCENTER | DT_SINGLELINE);
+    });
 }
 
 void UpdateSliderTexts() {
@@ -207,87 +549,86 @@ void UpdateSliderTexts() {
     SetTextIfChanged(g.rumbleText, std::to_wstring(std::lround(g.settings.rumble * 100)) + L"%");
 }
 
+Settings EngineSettings() {
+    Settings s = g.settings;
+    if (g.simulate) {
+        s.connection = Connection::Simulated; // nunca vai para o .ini
+    }
+    return s;
+}
+
 void Commit() {
     g.saveFailed = !SaveSettings(g.iniPath, g.settings);
-    g.engine.Apply(g.settings);
+    g.engine.Apply(EngineSettings());
     UpdateSliderTexts();
 }
 
 // ---- Desenho do controle ----
 
 struct Painter {
-    Gdiplus::Graphics& graphics;
-    float scale;
+    Graphics& graphics;
     const Snapshot& s;
+    const Palette& p;
     Gdiplus::Font& font;
-
-    const Color ink{255, 60, 64, 72}, idle{255, 226, 229, 234}, active{255, 0, 120, 212},
-        body{255, 246, 247, 249}, white{255, 255, 255, 255};
+    bool ring;
 
     bool On(uint32_t button) const { return (s.pad.buttons & button) != 0; }
 
-    void Text(const wchar_t* text, RectF r, Color color,
+    void Text(const wchar_t* text, RectF r, COLORREF color,
               Gdiplus::StringAlignment align = Gdiplus::StringAlignmentCenter) const {
         Gdiplus::StringFormat format;
         format.SetAlignment(align);
         format.SetLineAlignment(Gdiplus::StringAlignmentCenter);
         format.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
-        Gdiplus::SolidBrush brush(color);
+        Gdiplus::SolidBrush brush(ToColor(color));
         graphics.DrawString(text, -1, &font, r, &format, &brush);
     }
 
-    void Rounded(RectF r, float radius, Color fill) const {
-        Gdiplus::GraphicsPath path;
-        const float d = radius * 2;
-        path.AddArc(r.X, r.Y, d, d, 180, 90);
-        path.AddArc(r.GetRight() - d, r.Y, d, d, 270, 90);
-        path.AddArc(r.GetRight() - d, r.GetBottom() - d, d, d, 0, 90);
-        path.AddArc(r.X, r.GetBottom() - d, d, d, 90, 90);
-        path.CloseFigure();
-        Gdiplus::SolidBrush brush(fill);
-        graphics.FillPath(&brush, &path);
+    void Circle(float cx, float cy, float r, COLORREF color) const {
+        Gdiplus::SolidBrush brush(ToColor(color));
+        graphics.FillEllipse(&brush, cx - r, cy - r, r * 2, r * 2);
     }
 
     void Pill(const wchar_t* label, uint32_t button, float x, float y, float w, float h) const {
-        Rounded({x, y, w, h}, h / 2.2f, On(button) ? active : idle);
-        Text(label, {x, y, w, h}, On(button) ? white : ink);
+        FillRound(graphics, {x, y, w, h}, h / 2.2f, On(button) ? p.accent : p.idle);
+        Text(label, {x, y, w, h}, On(button) ? p.onAccent : p.ink);
     }
 
     void Round(const wchar_t* label, uint32_t button, float cx, float cy, float r) const {
-        Gdiplus::SolidBrush brush(On(button) ? active : idle);
-        graphics.FillEllipse(&brush, cx - r, cy - r, r * 2, r * 2);
-        Text(label, {cx - r - 6, cy - r, r * 2 + 12, r * 2}, On(button) ? white : ink);
+        Circle(cx, cy, r, On(button) ? p.accent : p.idle);
+        Text(label, {cx - r - 6, cy - r, r * 2 + 12, r * 2}, On(button) ? p.onAccent : p.ink);
     }
 
     void Stick(const StickValue& v, uint32_t button, float cx, float cy) const {
-        constexpr float kRange = 34, kDot = 13;
-        Gdiplus::SolidBrush base(idle), dot(On(button) ? active : ink);
-        graphics.FillEllipse(&base, cx - kRange, cy - kRange, kRange * 2, kRange * 2);
-        const float reach = kRange - kDot;
-        graphics.FillEllipse(&dot, cx + v.x * reach - kDot, cy - v.y * reach - kDot, kDot * 2,
-                             kDot * 2);
+        constexpr float kRange = 34, kDot = 13, kReach = kRange - kDot;
+        Circle(cx, cy, kRange, p.idle);
+        Circle(cx + v.x * kReach, cy - v.y * kReach, kDot, On(button) ? p.accent : p.ink);
     }
 
     void MotionBar(const wchar_t* label, float dps, float y) const {
-        constexpr float kLeft = 130, kWidth = 220, kFull = 360;
-        Text(label, {20, y, 105, 14}, ink, Gdiplus::StringAlignmentNear);
-        Rounded({kLeft, y + 3, kWidth, 8}, 4, idle);
+        constexpr float kLeft = 118, kWidth = 238, kFull = 360;
+        Text(label, {24, y, 90, 14}, p.muted, Gdiplus::StringAlignmentNear);
+        FillRound(graphics, {kLeft, y + 4, kWidth, 6}, 3, p.idle);
         const float center = kLeft + kWidth / 2;
         const float size = std::clamp(dps / kFull, -1.0f, 1.0f) * kWidth / 2;
-        Gdiplus::SolidBrush brush(active);
-        graphics.FillRectangle(&brush, std::min(center, center + size), y + 3, std::fabs(size), 8.0f);
+        if (std::fabs(size) >= 0.5f) {
+            FillRound(graphics, {std::min(center, center + size), y + 4, std::fabs(size), 6}, 3, p.accent);
+        }
         wchar_t value[32];
-        swprintf_s(value, L"%.0f°/s", dps);
-        Text(value, {kLeft + kWidth + 5, y, 65, 14}, ink, Gdiplus::StringAlignmentFar);
+        swprintf_s(value, L"%.0f°/s", dps == 0 ? 0.0f : dps);
+        Text(value, {kLeft + kWidth, y, 60, 14}, p.ink, Gdiplus::StringAlignmentFar);
     }
 
-    void Draw() const {
-        Rounded({0, 0, 440, 330}, 10, white);
+    void Draw() const { // cartão de 440x318
+        FillRound(graphics, {0, 0, 440, 318}, 20, p.card);
+        if (ring && (s.connected || p.highContrast)) {
+            DrawRing(graphics, {-3.75f, -3.75f, 447.5f, 325.5f}, 23.75f, 3, p);
+        }
         Pill(L"ZL", BtnZL, 40, 12, 70, 20);
         Pill(L"L", BtnL, 116, 12, 60, 20);
         Pill(L"R", BtnR, 264, 12, 60, 20);
         Pill(L"ZR", BtnZR, 330, 12, 70, 20);
-        Rounded({24, 40, 392, 186}, 46, body);
+        FillRound(graphics, {24, 40, 392, 186}, 46, p.body);
         Stick(s.pad.left, BtnLStick, 92, 98);
         Stick(s.pad.right, BtnRStick, 270, 170);
         Round(L"X", BtnX, 348, 72, 13);
@@ -306,15 +647,15 @@ struct Painter {
         Pill(L"GL", BtnGL, 44, 180, 44, 22);
         Pill(L"GR", BtnGR, 352, 180, 44, 22);
         if (!s.connected) {
-            Text(L"Sem dados: nenhum controle conectado", {0, 252, 440, 40}, ink);
+            Text(L"Nenhum controle conectado", {0, 252, 440, 40}, p.muted);
         } else if (!s.pad.hasMotion) {
             Text(s.note.empty() ? L"O controle ainda não enviou dados de movimento" : s.note.c_str(),
-                 {0, 252, 440, 40}, ink);
+                 {0, 252, 440, 40}, p.ink);
         } else {
             const DsuMotion m = ToDsuMotion(s.pad);
-            MotionBar(L"Subir/descer", m.pitch, 244);
-            MotionBar(L"Virar", m.yaw, 268);
-            MotionBar(L"Inclinar", m.roll, 292);
+            MotionBar(L"Subir/descer", m.pitch, 240);
+            MotionBar(L"Virar", m.yaw, 264);
+            MotionBar(L"Inclinar", m.roll, 288);
         }
     }
 };
@@ -328,18 +669,16 @@ LRESULT CALLBACK PanelProc(HWND window, UINT message, WPARAM w, LPARAM l) {
         HDC dc = BeginPaint(window, &ps);
         RECT rc;
         GetClientRect(window, &rc);
-        Gdiplus::Bitmap bitmap(std::max<LONG>(rc.right, 1), std::max<LONG>(rc.bottom, 1));
-        Gdiplus::Graphics graphics(&bitmap);
-        graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-        graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
-        Color background;
-        background.SetFromCOLORREF(GetSysColor(COLOR_BTNFACE));
-        graphics.Clear(background);
-        const float scale = rc.right / 440.0f;
-        graphics.ScaleTransform(scale, scale);
-        Gdiplus::Font font(L"Segoe UI", 11, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
-        Painter{graphics, scale, g.snapshot, font}.Draw();
-        Gdiplus::Graphics(dc).DrawImage(&bitmap, 0, 0, rc.right, rc.bottom);
+        Buffered(dc, rc, g.palette.background, [&](HDC mem) {
+            Shapes(mem, [&](Graphics& graphics) {
+                graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+                const float scale = rc.right / 452.0f;
+                graphics.ScaleTransform(scale, scale);
+                graphics.TranslateTransform(6, 6); // folga para o anel
+                Gdiplus::Font font(L"Segoe UI", 11, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+                Painter{graphics, g.snapshot, g.palette, font, ps.rcPaint.left == 0}.Draw();
+            });
+        });
         EndPaint(window, &ps);
         return 0;
     }
@@ -390,11 +729,17 @@ void Refresh() {
                                    : g.engine.IsPaused()   ? L"Removido"
                                                            : L"Aguardando o controle");
     SetTextIfChanged(g.dsuStatus,
-                     s.dsuReady ? s.dsuStatus + (s.dsuClients ? L"  ·  emulador conectado"
-                                                              : L"  ·  nenhum emulador conectado")
+                     s.dsuReady ? s.dsuStatus + (s.dsuClients ? L"  ·  conectado"
+                                                              : L"  ·  nenhum conectado")
                                 : s.dsuStatus);
-    if (s.connected || wasConnected) {
+    if (s.connected != wasConnected) {
         InvalidateRect(g.panel, nullptr, FALSE);
+    } else if (s.connected) {
+        // Só o miolo: o anel não muda e é a parte mais cara de desenhar.
+        RECT inner;
+        GetClientRect(g.panel, &inner);
+        InflateRect(&inner, -Scale(12), -Scale(12));
+        InvalidateRect(g.panel, &inner, FALSE);
     }
 }
 
@@ -412,7 +757,7 @@ void HideToTray() {
     data.uID = 1;
     data.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     data.uCallbackMessage = kTrayMessage;
-    data.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+    data.hIcon = LoadIconW(g.instance, MAKEINTRESOURCEW(kAppIcon));
     wcscpy_s(data.szTip, kTitle);
     // Sem o ícone a janela ficaria inalcançável; nesse caso, só minimiza.
     if (Shell_NotifyIconW(NIM_ADD, &data)) {
@@ -489,6 +834,12 @@ void OnCommand(int id, int code) {
         }
         Refresh();
         break;
+    case IdTheme:
+        s.theme = (s.theme + 1) % 3;
+        Commit();
+        SetTextIfChanged(g.themeButton, ThemeLabel());
+        ApplyTheme();
+        break;
     case IdRumbleTest:
         g.engine.TestRumble();
         break;
@@ -521,8 +872,36 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM w, LPARAM l) {
         CreateControls();
         UpdateSliderTexts();
         Layout();
+        ApplyTheme();
         SetTimer(window, kTimer, 33, nullptr);
         return 0;
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_PAINT: {
+        PAINTSTRUCT ps;
+        HDC dc = BeginPaint(window, &ps);
+        RECT rc;
+        GetClientRect(window, &rc);
+        PaintWindow(dc, rc);
+        EndPaint(window, &ps);
+        return 0;
+    }
+    case WM_NOTIFY: {
+        const NMHDR* header = reinterpret_cast<const NMHDR*>(l);
+        if (header->code == NM_CUSTOMDRAW && header->idFrom != IdDeadzone && header->idFrom != IdRumble) {
+            return OnButtonDraw(*reinterpret_cast<const NMCUSTOMDRAW*>(l));
+        }
+        break;
+    }
+    case WM_DRAWITEM:
+        OnDrawListItem(*reinterpret_cast<const DRAWITEMSTRUCT*>(l));
+        return TRUE;
+    case WM_CTLCOLORLISTBOX:
+        return reinterpret_cast<LRESULT>(g.cardBrush);
+    case WM_SETTINGCHANGE: // inclui a troca entre claro e escuro no Windows
+    case WM_SYSCOLORCHANGE:
+        ApplyTheme();
+        break;
     case WM_TIMER:
         Refresh();
         return 0;
@@ -568,6 +947,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM w, LPARAM l) {
         SetWindowPos(window, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top,
                      SWP_NOZORDER | SWP_NOACTIVATE);
         Layout();
+        InvalidateRect(window, nullptr, FALSE);
         return 0;
     }
     case WM_DESTROY:
@@ -583,9 +963,9 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM w, LPARAM l) {
 } // namespace
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show) {
-    const bool simulate = wcsstr(commandLine, L"--simulate") != nullptr;
+    g.simulate = wcsstr(commandLine, L"--simulate") != nullptr;
     HANDLE single = CreateMutexW(nullptr, TRUE, L"Pro2PC.SingleInstance");
-    if (GetLastError() == ERROR_ALREADY_EXISTS && !simulate) { // a simulação é só para testes
+    if (GetLastError() == ERROR_ALREADY_EXISTS && !g.simulate) { // a simulação é só para testes
         if (HWND other = FindWindowW(kWindowClass, nullptr)) {
             SetForegroundWindow(other);
             PostMessageW(other, WM_COMMAND, IdTrayOpen, 0);
@@ -617,11 +997,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show) 
     RegisterClassExW(&wc);
     wc.lpfnWndProc = WindowProc;
     wc.lpszClassName = kWindowClass;
-    wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
-    wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
+    wc.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(kAppIcon));
     RegisterClassExW(&wc);
 
-    constexpr DWORD style = WS_OVERLAPPEDWINDOW & ~(WS_THICKFRAME | WS_MAXIMIZEBOX);
+    constexpr DWORD style = (WS_OVERLAPPEDWINDOW & ~(WS_THICKFRAME | WS_MAXIMIZEBOX)) | WS_CLIPCHILDREN;
     const UINT dpi = GetDpiForSystem();
     RECT r{0, 0, MulDiv(kClientWidth, dpi, 96), MulDiv(kClientHeight, dpi, 96)};
     AdjustWindowRectExForDpi(&r, style, FALSE, 0, dpi);
@@ -629,11 +1008,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show) 
                          r.right - r.left, r.bottom - r.top, nullptr, nullptr, instance, nullptr)) {
         return 1;
     }
-    Settings initial = g.settings;
-    if (simulate) {
-        initial.connection = Connection::Simulated;
-    }
-    g.engine.Start(initial);
+    g.engine.Start(EngineSettings());
     ShowWindow(g.window, show);
 
     MSG message;

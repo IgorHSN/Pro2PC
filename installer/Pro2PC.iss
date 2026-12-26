@@ -19,6 +19,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.15063
 ; Se o app estiver aberto, pede para fechar em vez de falhar ao trocar o arquivo.
 AppMutex=Pro2PC.SingleInstance
+SetupIconFile=..\src\app.ico
 UninstallDisplayIcon={app}\{#AppExe}
 OutputDir=..\dist
 OutputBaseFilename=Pro2PC-{#AppVersion}-instalador

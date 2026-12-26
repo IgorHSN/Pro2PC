@@ -1,4 +1,4 @@
-﻿; Gera dist\Pro2PC-<versão>-instalador.exe. Compile com: .\build.ps1 -Installer
+﻿; Gera dist\Pro2PC-<versão>-instalador.exe. Compile com: .\build.ps1 -Release
 #define AppExe "Pro2PC.exe"
 #define FullVersion GetVersionNumbersString("..\dist\" + AppExe)
 #define AppVersion Copy(FullVersion, 1, RPos(".", FullVersion) - 1)

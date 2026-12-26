@@ -7,8 +7,9 @@ Os jogos veem um controle de Xbox 360 com vibração; emuladores recebem o giros
 ## Usar
 
 1. Tenha o driver [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) instalado.
-2. Rode `Pro2PC-<versão>-instalador.exe` (não pede administrador) ou abra direto o
-   `dist\Pro2PC.exe`, que funciona sem instalar.
+2. Baixe em [Releases](https://github.com/IgorHSN/Pro2PC/releases) uma das versões:
+   - **Instalador** (`-instalador.exe`): cria atalho e desinstalador; não pede administrador.
+   - **Portátil** (`-portable.zip`): extraia em uma pasta e abra o `Pro2PC.exe`.
 3. **Cabo:** conecte e pronto. **Bluetooth:** segure SYNC por 3 s, até as luzes correrem.
    Não pareie pelas Configurações do Windows: o controle recusa esse tipo de pareamento.
 
@@ -45,7 +46,7 @@ depois de pareado de novo. Experimental.
 
 ## Solução de problemas
 
-`dist\pro2pc-cli.exe probe` mostra o que o Windows enxerga; `pro2pc-cli.exe run` mostra os dados ao
+`pro2pc-cli.exe probe` mostra o que o Windows enxerga; `pro2pc-cli.exe run` mostra os dados ao
 vivo. O registro da última execução fica em `Pro2PC.log`.
 
 | Sintoma | O que fazer |
@@ -58,7 +59,7 @@ vivo. O registro da última execução fica em `Pro2PC.log`.
 ## Compilar
 
 `.\build.ps1` (Visual Studio ou Build Tools com C++; nada é baixado). Roda os testes e gera `dist`.
-`.\build.ps1 -Installer` também gera o instalador, com o
+`.\build.ps1 -Release` também gera a versão portátil e o instalador, com o
 [Inno Setup 6](https://jrsoftware.org/isinfo.php).
 `py tests\cliente_independente.py build\Release\pro2pc-cli.exe` confere, sem o controle, o Xbox
 virtual, a vibração e o DSU por fora do app.
